@@ -4,6 +4,10 @@ import { createServer as createHttpServer } from "node:http";
 import { Server as SocketIOServer } from "socket.io";
 import type { ClientToServerEvents, ServerToClientEvents } from "@skribbly/contracts";
 import type { RoomManager } from "./modules/rooms/RoomManager.js";
+import type {
+  DrawingSessionManager,
+  DrawingSessionManagerOptions,
+} from "./modules/game/DrawingSessionManager.js";
 import type { GameSessionManager, GameSessionManagerOptions } from "./modules/game/GameSessionManager.js";
 import {
   registerSocketHandlers,
@@ -16,6 +20,7 @@ export interface ApplicationOptions {
   hostReconnectGraceMs?: number;
   playerReconnectGraceMs?: number;
   gameOptions?: GameSessionManagerOptions;
+  drawingOptions?: DrawingSessionManagerOptions;
 }
 
 export interface SkribblyApplication {
@@ -24,6 +29,7 @@ export interface SkribblyApplication {
   io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
   roomManager: RoomManager;
   gameSessionManager: GameSessionManager;
+  drawingSessionManager: DrawingSessionManager;
   disposeSocketRuntime: () => void;
 }
 
@@ -65,6 +71,7 @@ export function createApplicationServer(
       ? {}
       : { playerReconnectGraceMs: options.playerReconnectGraceMs }),
     ...(options.gameOptions === undefined ? {} : { gameOptions: options.gameOptions }),
+    ...(options.drawingOptions === undefined ? {} : { drawingOptions: options.drawingOptions }),
   });
   return {
     app,
@@ -72,6 +79,7 @@ export function createApplicationServer(
     io,
     roomManager: runtime.roomManager,
     gameSessionManager: runtime.gameSessionManager,
+    drawingSessionManager: runtime.drawingSessionManager,
     disposeSocketRuntime: runtime.dispose,
   };
 }
