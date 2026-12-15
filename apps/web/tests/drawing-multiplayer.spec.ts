@@ -315,7 +315,7 @@ test("phone and laptop drawing stay aligned in both directions across different 
     await phone.getByRole("button", { name: "Join with a code" }).tap();
     await phone.getByLabel("Room code").fill(roomCode);
     await phone.getByRole("dialog").getByRole("button", { name: "Join room" }).tap();
-    await expect(phone).toHaveURL(/\\/room\\//);
+    await expect(phone).toHaveURL(new RegExp("room/" + roomCode + "$"));
 
     await Promise.all([
       expect.poll(() => phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true),
