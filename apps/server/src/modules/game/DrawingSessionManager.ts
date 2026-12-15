@@ -123,7 +123,13 @@ function roomChannel(roomId: string): string {
   return "room:" + roomId;
 }
 
-function failure(code: DrawingErrorCode, message: string): DrawingActionResult {
+type DrawingActionFailure = Extract<DrawingActionResult, { ok: false }>;
+
+type DrawerAuthorizationResult =
+  | { authorized: true; value: AuthorizedAction }
+  | { authorized: false; result: DrawingActionFailure };
+
+function failure(code: DrawingErrorCode, message: string): DrawingActionFailure {
   return { ok: false, error: { code, message } };
 }
 
@@ -282,7 +288,7 @@ export class DrawingSessionManager {
     },
   ): DrawingActionResult {
     const authorized = this.authorizeDrawer(socketId, payload.gameId, payload.stateVersion);
-    if (!authorized.ok) return authorized;
+    if (!authorized.authorized) return authorized.result;
     const { roomId, playerId, session } = authorized.value;
 
     if (byteLength(payload) > this.limits.maxEventBytes) {
@@ -356,7 +362,7 @@ export class DrawingSessionManager {
     },
   ): DrawingActionResult {
     const authorized = this.authorizeDrawer(socketId, payload.gameId, payload.stateVersion);
-    if (!authorized.ok) return authorized;
+    if (!authorized.authorized) return authorized.result;
     const { roomId, playerId, session } = authorized.value;
 
     if (byteLength(payload) > this.limits.maxEventBytes) {
@@ -427,7 +433,7 @@ export class DrawingSessionManager {
     payload: { gameId: string; stateVersion: number; strokeId: string },
   ): DrawingActionResult {
     const authorized = this.authorizeDrawer(socketId, payload.gameId, payload.stateVersion);
-    if (!authorized.ok) return authorized;
+    if (!authorized.authorized) return authorized.result;
     const { roomId, playerId, session } = authorized.value;
 
     const completedSequence = session.completedStrokeSequences.get(payload.strokeId);
@@ -469,7 +475,7 @@ export class DrawingSessionManager {
     payload: { gameId: string; stateVersion: number },
   ): DrawingActionResult {
     const authorized = this.authorizeDrawer(socketId, payload.gameId, payload.stateVersion);
-    if (!authorized.ok) return authorized;
+    if (!authorized.authorized) return authorized.result;
     const { roomId, playerId, session } = authorized.value;
 
     if (session.activeStrokes.size > 0) {
@@ -484,7 +490,7 @@ export class DrawingSessionManager {
       return failure("DRAWING_RATE_LIMITED", "Drawing updates are arriving too quickly.");
     }
 
-    session.strokes = session.strokes.filter((stroke) => stroke.id !== target.id);
+    session.strokes = session.strokes.filter((stroke: DrawingStroke) => stroke.id !== target.id);
     const sequence = this.nextSequence(session);
     session.operations.push({
       sequence,
@@ -506,7 +512,7 @@ export class DrawingSessionManager {
     payload: { gameId: string; stateVersion: number },
   ): DrawingActionResult {
     const authorized = this.authorizeDrawer(socketId, payload.gameId, payload.stateVersion);
-    if (!authorized.ok) return authorized;
+    if (!authorized.authorized) return authorized.result;
     const { roomId, playerId, session } = authorized.value;
 
     const requiredOperations = session.activeStrokes.size > 0 ? 2 : 1;
@@ -603,28 +609,46 @@ export class DrawingSessionManager {
     socketId: string,
     gameId: string,
     stateVersion: number,
-  ): { ok: true; value: AuthorizedAction } | DrawingActionResult {
+  ): DrawerAuthorizationResult {
     const roomId = this.rooms.getRoomIdBySocket(socketId);
     const playerId = this.rooms.getPlayerIdBySocket(socketId);
     if (!roomId || !playerId || !this.isConnectedRoomMember(roomId, playerId)) {
-      return failure("DRAWING_NOT_IN_ROOM", "A connected room session is required to draw.");
+      return {
+        authorized: false,
+        result: failure("DRAWING_NOT_IN_ROOM", "A connected room session is required to draw."),
+      };
     }
 
     const game = this.games.getPublicSnapshot(roomId);
     if (!game || game.gameId !== gameId) {
-      return failure("DRAWING_GAME_NOT_FOUND", "This drawing belongs to another game.");
+      return {
+        authorized: false,
+        result: failure("DRAWING_GAME_NOT_FOUND", "This drawing belongs to another game."),
+      };
     }
     if (game.phase !== "DRAWING" || game.phaseEndsAt === null) {
-      return failure("DRAWING_NOT_ACTIVE", "Drawing is only accepted during the DRAWING phase.");
+      return {
+        authorized: false,
+        result: failure("DRAWING_NOT_ACTIVE", "Drawing is only accepted during the DRAWING phase."),
+      };
     }
     if (game.phaseEndsAt <= this.now()) {
-      return failure("DRAWING_DEADLINE_PASSED", "The server drawing deadline has passed.");
+      return {
+        authorized: false,
+        result: failure("DRAWING_DEADLINE_PASSED", "The server drawing deadline has passed."),
+      };
     }
     if (game.stateVersion !== stateVersion) {
-      return failure("DRAWING_STALE_STATE", "The game state changed. Synchronize before drawing again.");
+      return {
+        authorized: false,
+        result: failure("DRAWING_STALE_STATE", "The game state changed. Synchronize before drawing again."),
+      };
     }
     if (game.drawerPlayerId !== playerId) {
-      return failure("DRAWING_NOT_DRAWER", "Only the assigned drawer can change the canvas.");
+      return {
+        authorized: false,
+        result: failure("DRAWING_NOT_DRAWER", "Only the assigned drawer can change the canvas."),
+      };
     }
 
     let session = this.sessions.get(roomId);
@@ -639,12 +663,14 @@ export class DrawingSessionManager {
       || session.turnNumber !== game.turnNumber
       || session.drawerPlayerId !== playerId
     ) {
-      return failure("DRAWING_STALE_STATE", "The drawing session no longer matches this game turn.");
+      return {
+        authorized: false,
+        result: failure("DRAWING_STALE_STATE", "The drawing session no longer matches this game turn."),
+      };
     }
 
-    return { ok: true, value: { roomId, playerId, game, session } };
+    return { authorized: true, value: { roomId, playerId, game, session } };
   }
-
   private isConnectedRoomMember(roomId: string, playerId: string): boolean {
     const room = this.rooms.getRoomSnapshotByRoomId(roomId);
     return Boolean(room?.players.some(
