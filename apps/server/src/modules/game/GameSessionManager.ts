@@ -756,7 +756,7 @@ export class GameSessionManager {
         stateVersion: active.session.state.stateVersion + 1,
       },
       wordChoices: [],
-      secretWord: active.session.state.phase === "DRAWING" ? active.session.secretWord : null,
+      secretWord: null,
     };
     this.broadcastState(roomId, active, "round-ended");
     this.schedulePhaseDeadline(roomId, active);
