@@ -667,7 +667,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .drawing-board__input {
   z-index: 1;
   display: block;
+  pointer-events: auto;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   outline-offset: -4px;
 }
 .drawing-board.is-drawable .drawing-board__input { cursor: crosshair; }
