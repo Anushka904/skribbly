@@ -40,6 +40,7 @@ export interface GameSessionManagerOptions {
   wordManager?: WordManager;
   random?: () => number;
   drawingDurationOverrideMs?: number;
+  onStateChanged?: (roomId: string, snapshot: GameSnapshot) => void;
 }
 
 interface ActiveGame {
@@ -66,6 +67,7 @@ export class GameSessionManager {
   private readonly words: WordManager;
   private readonly random: () => number;
   private readonly drawingDurationOverrideMs: number | undefined;
+  private readonly onStateChanged: ((roomId: string, snapshot: GameSnapshot) => void) | undefined;
 
   constructor(
     private readonly io: GameServer,
@@ -85,6 +87,7 @@ export class GameSessionManager {
     this.words = options.wordManager ?? new WordManager();
     this.random = options.random ?? Math.random;
     this.drawingDurationOverrideMs = options.drawingDurationOverrideMs;
+    this.onStateChanged = options.onStateChanged;
   }
 
   startGame(socketId: string): GameActionResult {
@@ -447,6 +450,7 @@ export class GameSessionManager {
     this.io.to(roomChannel(roomId)).emit("game:snapshot", snapshot);
     this.io.to(roomChannel(roomId)).emit("game:finished", snapshot);
     this.emitPhaseAndTurn(roomId, active.session);
+    this.onStateChanged?.(roomId, snapshot);
   }
 
   private broadcastState(
@@ -464,6 +468,7 @@ export class GameSessionManager {
     } else if (event === "round-ended") {
       this.io.to(channel).emit("game:round:ended", snapshot);
     }
+    this.onStateChanged?.(roomId, snapshot);
   }
 
   private emitPhaseAndTurn(roomId: string, session: GameSession): void {

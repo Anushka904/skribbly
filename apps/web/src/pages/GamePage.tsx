@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
+import { DrawingCanvas } from "@/features/drawing/components/DrawingCanvas";
 import { chooseGameWord, leaveRoom } from "@/services/socket/socket";
 import { navigate } from "@/services/router";
 import { useGameStore } from "@/stores/gameStore";
@@ -38,8 +39,7 @@ export default function GamePage() {
     return Math.max(0, Math.ceil((phaseEndsAt - (clockTick + serverOffsetMs)) / 1_000));
   }, [phaseEndsAt, clockTick, serverOffsetMs]);
 
-  const gameSnapshot = snapshot;
-  if (!gameSnapshot) {
+  if (!snapshot) {
     return (
       <main className="game-loading">
         <span className="loading-doodle">✳</span>
@@ -49,10 +49,13 @@ export default function GamePage() {
     );
   }
 
-  const activeGame = gameSnapshot!;
+  const activeGame = snapshot;
   const isDrawer = activeGame.drawerPlayerId === selfPlayerId;
   const drawer = room?.players.find((player) => player.playerId === activeGame.drawerPlayerId);
   const canChoose = isDrawer && activeGame.phase === "WORD_SELECTION" && wordChoices.length > 0;
+  const canDraw = isDrawer && activeGame.phase === "DRAWING" && secondsRemaining !== 0 && Boolean(privateWord);
+  const players = activeGame.playerOrder.map((playerId) => room?.players.find((player) => player.playerId === playerId))
+    .filter((player) => player !== undefined);
 
   async function handleChooseWord(word: string) {
     await chooseGameWord(activeGame.gameId, word, activeGame.stateVersion);
@@ -89,7 +92,7 @@ export default function GamePage() {
       <section className="game-heading">
         <div>
           <span className="eyebrow"><span className="eyebrow__star">✳</span> THE GAME IS ON</span>
-          <h1>{activeGame.phase === "GAME_OVER" ? "That’s a wrap!" : "Let the doodling begin."}</h1>
+          <h1>{activeGame.phase === "GAME_OVER" ? "That’s a wrap!" : activeGame.phase === "DRAWING" ? "Make a little masterpiece." : "Let the doodling begin."}</h1>
           <p>
             {drawer ? <><strong>{drawer.nickname}</strong> has the pen this turn.</> : "Your crew is taking turns."}
             {" "}Turn {activeGame.turnNumber} of {activeGame.playerOrder.length}.
@@ -114,7 +117,7 @@ export default function GamePage() {
 
       <section
         aria-live="polite"
-        className="game-stage paper-card"
+        className={"game-stage paper-card" + (activeGame.phase === "DRAWING" ? " game-stage--drawing" : "")}
         data-phase={activeGame.phase}
         data-testid="game-stage"
       >
@@ -150,23 +153,51 @@ export default function GamePage() {
         ) : null}
 
         {activeGame.phase === "DRAWING" ? (
-          <div className="game-phase-content">
-            <span aria-hidden="true" className="phase-sticker phase-sticker--sky">✎</span>
-            <span className="section-kicker">DRAWING TIME</span>
-            <h2>{isDrawer ? "Your secret word is…" : "What could it be?"}</h2>
-            {isDrawer && privateWord ? (
-              <div className="game-private-word" data-testid="private-word">{privateWord}</div>
-            ) : (
-              <div className="game-masked-word" data-testid="masked-word">
-                {activeGame.maskedWord ?? "＿ ＿ ＿"}
+          <div className="drawing-game-layout">
+            <div className="drawing-game-main">
+              <div className="drawing-word-panel">
+                <div>
+                  <span className="section-kicker">{isDrawer ? "YOUR SECRET WORD" : "GUESS THE DRAWING"}</span>
+                  <strong data-testid={isDrawer ? "private-word" : "masked-word"}>
+                    {isDrawer ? privateWord ?? "Loading your word…" : activeGame.maskedWord ?? "＿ ＿ ＿"}
+                  </strong>
+                </div>
+                <span className={"drawing-role-pill" + (isDrawer ? " is-drawer" : "")}>
+                  {isDrawer ? "✎ You’re drawing" : "👀 You’re guessing"}
+                </span>
               </div>
-            )}
-            <p>
-              {isDrawer
-                ? "Keep this word to yourself. The drawing canvas arrives in the next phase."
-                : drawer?.nickname + " is drawing. Watch closely and get ready to guess in the next phase."}
-            </p>
-            <div className="game-phase-footnote">Drawing tools and live guessing are coming in Phase 4 and Phase 5.</div>
+              <DrawingCanvas
+                gameId={activeGame.gameId}
+                stateVersion={activeGame.stateVersion}
+                canDraw={canDraw}
+              />
+            </div>
+            <aside className="drawing-player-panel" aria-label="Players in this game">
+              <div className="drawing-player-panel__heading">
+                <span className="section-kicker">YOUR CREW</span>
+                <strong>{players.length} players</strong>
+              </div>
+              <div className="drawing-player-list" data-testid="drawing-player-list">
+                {players.map((player) => {
+                  const active = player.playerId === activeGame.drawerPlayerId;
+                  const self = player.playerId === selfPlayerId;
+                  return (
+                    <div className={"drawing-player" + (active ? " is-drawer" : "")} key={player.playerId}>
+                      <span className="drawing-player__avatar">{player.nickname.slice(0, 1).toUpperCase()}</span>
+                      <span className="drawing-player__name">
+                        <strong>{player.nickname}{self ? " (you)" : ""}</strong>
+                        <small>{active ? "Has the pen" : player.connectionStatus === "connected" ? "In the room" : "Reconnecting"}</small>
+                      </span>
+                      {active ? <span className="drawing-player__pen" aria-label="Current drawer">✎</span> : null}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="drawing-player-panel__tip">
+                <span aria-hidden="true">✳</span>
+                {isDrawer ? "Keep the word secret. Let the lines do the talking." : "Watch the strokes closely. Every update is live."}
+              </div>
+            </aside>
           </div>
         ) : null}
 

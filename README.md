@@ -120,10 +120,10 @@ Open http://localhost:5173. The API health endpoint is http://localhost:3001/hea
 5. The assigned drawer receives private word choices. Other clients only receive the public state.
 6. The drawer chooses one candidate; the server validates identity, phase, candidate and state version.
 7. The server starts the drawing deadline and sends the word only to the drawer.
-8. When drawing time expires, the server reveals the word in round results and advances to the next turn.
+8. When drawing time expires, the server ends the drawing phase, enters round results, and advances to the next turn. The selected word remains private in this phase.
 9. The first drawer rotates by one position each new round. The game ends after every eligible turn in all configured rounds.
 
-The game page in Phase 3 is a functional lifecycle shell. Drawing, chat, guessing, hints and scores are intentionally not implemented yet; there are no fake canvas or chat controls.
+The game page now hosts the Phase 4.2 interactive drawing board. The current drawer gets a private word, pointer-driven brush/eraser input and toolbar; other players receive the accepted drawing over the same socket. The frontend uses normalized vector strokes, ordered acknowledgements, replayable snapshots and a high-DPI two-layer canvas. Chat, guessing, hints and scoring remain later work.
 
 ## Game state and privacy
 
@@ -138,6 +138,14 @@ The phase machine is WAITING -> WORD_SELECTION -> DRAWING -> ROUND_RESULTS -> WO
 Word selection defaults to 15 seconds and auto-selects an assigned candidate when no choice arrives. Drawing uses the room's configured drawingTime. Round results default to 3 seconds. A disconnected drawer has a separate 5-second reconnect grace period. Deadlines are server timestamps and server timers determine progression. The browser countdown only displays time remaining.
 
 The room and game store are process-local. Room settings are locked and new members are not admitted after a game begins. Reconnect restores an existing member to the current public game snapshot; a current drawer also receives the private word state if applicable. A backend restart clears all active sessions and games.
+
+## Phase 4.1 drawing backend
+
+The server maintains one drawing session per active game turn. The current drawer submits normalized brush/eraser strokes and point batches through the existing Socket.IO connection. The backend validates the room member, game ID, game state version, drawer identity, phase, deadline, payload limits and rate limit before assigning a sequence and broadcasting the accepted operation.
+
+Undo removes the most recent completed visible stroke. Clear removes all visible strokes and creates a non-undoable history barrier. Incomplete strokes are discarded on drawer disconnect or turn end. Reconnecting members receive a per-turn history snapshot with visible strokes, ordered operations and a sequence boundary.
+
+See [docs/drawing-protocol.md](docs/drawing-protocol.md) for the protocol, limits, replay model and reconnection ordering. The Phase 4.2 browser implementation lives in `apps/web/src/features/drawing` and includes a small Zustand store, pointer input hook, serialized request queue, canvas renderer, accessible tool controls and history recovery.
 
 ## Quality checks
 
@@ -161,4 +169,5 @@ The server game integration test uses three real Socket.IO clients and an inject
 ## Documentation
 
 - docs/architecture.md — workspace boundaries, authoritative game session and phase transitions
-- docs/socket-events.md — shared typed room and game event contracts
+- docs/socket-events.md — shared typed room, game and drawing event contracts
+- docs/drawing-protocol.md — Phase 4.1 drawing protocol, operation semantics, limits and recovery

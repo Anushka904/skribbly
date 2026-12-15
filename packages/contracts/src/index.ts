@@ -420,3 +420,307 @@ export interface ServerToClientEvents {
   "game:timer:update": (payload: GameTimerEvent) => void;
   "game:error": (payload: GameErrorEvent) => void;
 }
+
+
+/* Phase 4.1 — authoritative drawing protocol */
+export const drawingToolSchema = z.enum(["brush", "eraser"]);
+
+export const drawingPointSchema = z.object({
+  x: z.number().finite().min(0).max(1),
+  y: z.number().finite().min(0).max(1),
+  pressure: z.number().finite().min(0).max(1).optional(),
+}).strict();
+
+export const drawingStrokeSchema = z.object({
+  id: z.string().uuid(),
+  gameId: z.string().uuid(),
+  tool: drawingToolSchema,
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  /** Width is a fraction of the shorter canvas dimension. */
+  width: z.number().finite().min(0.002).max(0.06),
+  points: z.array(drawingPointSchema).min(1).max(1_200),
+  sequence: z.number().int().positive(),
+  ended: z.boolean(),
+}).strict();
+
+const drawingSequenceSchema = z.number().int().positive();
+const drawingBatchIndexSchema = z.number().int().min(0).max(2_000);
+
+export const drawingStrokeStartRequestSchema = z.object({
+  gameId: z.string().uuid(),
+  stateVersion: z.number().int().nonnegative(),
+  strokeId: z.string().uuid(),
+  tool: drawingToolSchema,
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  width: z.number().finite().min(0.002).max(0.06),
+  point: drawingPointSchema,
+}).strict();
+
+export const drawingStrokePointsRequestSchema = z.object({
+  gameId: z.string().uuid(),
+  stateVersion: z.number().int().nonnegative(),
+  strokeId: z.string().uuid(),
+  batchIndex: drawingBatchIndexSchema,
+  points: z.array(drawingPointSchema).min(1).max(32),
+}).strict();
+
+export const drawingStrokeEndRequestSchema = z.object({
+  gameId: z.string().uuid(),
+  stateVersion: z.number().int().nonnegative(),
+  strokeId: z.string().uuid(),
+}).strict();
+
+export const drawingUndoRequestSchema = z.object({
+  gameId: z.string().uuid(),
+  stateVersion: z.number().int().nonnegative(),
+}).strict();
+
+export const drawingClearRequestSchema = z.object({
+  gameId: z.string().uuid(),
+  stateVersion: z.number().int().nonnegative(),
+}).strict();
+
+export const drawingHistoryRequestSchema = z.object({
+  gameId: z.string().uuid(),
+}).strict();
+
+export type DrawingTool = z.infer<typeof drawingToolSchema>;
+export type DrawingPoint = z.infer<typeof drawingPointSchema>;
+export type DrawingStroke = z.infer<typeof drawingStrokeSchema>;
+export type DrawingStrokeStartRequest = z.infer<typeof drawingStrokeStartRequestSchema>;
+export type DrawingStrokePointsRequest = z.infer<typeof drawingStrokePointsRequestSchema>;
+export type DrawingStrokeEndRequest = z.infer<typeof drawingStrokeEndRequestSchema>;
+export type DrawingUndoRequest = z.infer<typeof drawingUndoRequestSchema>;
+export type DrawingClearRequest = z.infer<typeof drawingClearRequestSchema>;
+export type DrawingHistoryRequest = z.infer<typeof drawingHistoryRequestSchema>;
+
+export const drawingOperationSchema = z.discriminatedUnion("type", [
+  z.object({
+    sequence: drawingSequenceSchema,
+    type: z.literal("stroke:start"),
+    stroke: drawingStrokeSchema,
+  }).strict(),
+  z.object({
+    sequence: drawingSequenceSchema,
+    type: z.literal("stroke:points"),
+    strokeId: z.string().uuid(),
+    batchIndex: drawingBatchIndexSchema,
+    points: z.array(drawingPointSchema).min(1).max(32),
+  }).strict(),
+  z.object({
+    sequence: drawingSequenceSchema,
+    type: z.literal("stroke:end"),
+    strokeId: z.string().uuid(),
+  }).strict(),
+  z.object({
+    sequence: drawingSequenceSchema,
+    type: z.literal("stroke:cancel"),
+    strokeId: z.string().uuid(),
+    reason: z.enum(["drawer-disconnected", "turn-ended", "stroke-interrupted"]),
+  }).strict(),
+  z.object({
+    sequence: drawingSequenceSchema,
+    type: z.literal("undo"),
+    targetStrokeId: z.string().uuid(),
+  }).strict(),
+  z.object({
+    sequence: drawingSequenceSchema,
+    type: z.literal("clear"),
+  }).strict(),
+]);
+
+export type DrawingOperation = z.infer<typeof drawingOperationSchema>;
+
+export const drawingHistorySnapshotSchema = z.object({
+  gameId: z.string().uuid(),
+  stateVersion: z.number().int().nonnegative(),
+  turnNumber: z.number().int().positive(),
+  sequence: z.number().int().nonnegative(),
+  activeStrokeId: z.string().uuid().nullable(),
+  /** The currently visible strokes, in paint order; the active stroke may be partial. */
+  strokes: z.array(drawingStrokeSchema).max(250),
+  /** The ordered accepted operation log, including undo and clear barriers. */
+  operations: z.array(drawingOperationSchema).max(6_000),
+}).strict().superRefine((snapshot, context) => {
+  let previous = 0;
+  for (let index = 0; index < snapshot.operations.length; index += 1) {
+    const operation = snapshot.operations[index]!;
+    if (operation.sequence !== index + 1 || operation.sequence <= previous) {
+      context.addIssue({
+        code: "custom",
+        path: ["operations", index, "sequence"],
+        message: "Drawing operation sequences must be contiguous, increasing, and start at one.",
+      });
+      break;
+    }
+    if (
+      operation.type === "stroke:start"
+      && (
+        operation.stroke.sequence !== operation.sequence
+        || operation.stroke.gameId !== snapshot.gameId
+      )
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["operations", index, "stroke"],
+        message: "A stroke start must match its operation sequence and snapshot game.",
+      });
+      break;
+    }
+    previous = operation.sequence;
+  }
+  if (previous !== snapshot.sequence) {
+    context.addIssue({
+      code: "custom",
+      path: ["sequence"],
+      message: "The snapshot sequence must match its latest operation.",
+    });
+  }
+  if (snapshot.strokes.some((stroke) => stroke.gameId !== snapshot.gameId)) {
+    context.addIssue({
+      code: "custom",
+      path: ["strokes"],
+      message: "Every stroke in a snapshot must belong to its game.",
+    });
+  }
+  const activeStrokes = snapshot.strokes.filter((stroke) => !stroke.ended);
+  if (
+    activeStrokes.length > 1
+    || (activeStrokes[0]?.id ?? null) !== snapshot.activeStrokeId
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["activeStrokeId"],
+      message: "A snapshot may contain at most one active stroke and its ID must match.",
+    });
+  }
+});
+
+export type DrawingHistorySnapshot = z.infer<typeof drawingHistorySnapshotSchema>;
+
+export type DrawingErrorCode =
+  | "DRAWING_NOT_IN_ROOM"
+  | "DRAWING_GAME_NOT_FOUND"
+  | "DRAWING_NOT_ACTIVE"
+  | "DRAWING_NOT_DRAWER"
+  | "DRAWING_DEADLINE_PASSED"
+  | "DRAWING_STALE_STATE"
+  | "DRAWING_INVALID_STROKE"
+  | "DRAWING_DUPLICATE_STROKE"
+  | "DRAWING_STROKE_NOT_FOUND"
+  | "DRAWING_STROKE_ALREADY_ENDED"
+  | "DRAWING_OUT_OF_ORDER"
+  | "DRAWING_DUPLICATE_EVENT"
+  | "DRAWING_TOO_COMPLEX"
+  | "DRAWING_TOO_MANY_STROKES"
+  | "DRAWING_TOO_MANY_OPERATIONS"
+  | "DRAWING_TOTAL_POINTS_LIMIT"
+  | "DRAWING_RATE_LIMITED"
+  | "DRAWING_ACTIVE_STROKE"
+  | "DRAWING_NOTHING_TO_UNDO"
+  | "DRAWING_INVALID_PAYLOAD"
+  | "DRAWING_INTERNAL_ERROR";
+
+export interface DrawingActionSuccess {
+  ok: true;
+  sequence: number;
+  duplicate?: boolean;
+  stroke?: DrawingStroke;
+  targetStrokeId?: string;
+  history?: DrawingHistorySnapshot;
+}
+
+export interface DrawingActionFailure {
+  ok: false;
+  error: { code: DrawingErrorCode; message: string };
+}
+
+export type DrawingActionResult = DrawingActionSuccess | DrawingActionFailure;
+export type DrawingActionAcknowledgement = (result: DrawingActionResult) => void;
+
+export interface DrawingStrokeEvent {
+  gameId: string;
+  stateVersion: number;
+  sequence: number;
+  stroke: DrawingStroke;
+}
+
+export interface DrawingStrokePointsEvent {
+  gameId: string;
+  stateVersion: number;
+  sequence: number;
+  strokeId: string;
+  batchIndex: number;
+  points: DrawingPoint[];
+}
+
+export interface DrawingStrokeEndEvent {
+  gameId: string;
+  stateVersion: number;
+  sequence: number;
+  strokeId: string;
+}
+
+export interface DrawingStrokeCancelEvent {
+  gameId: string;
+  stateVersion: number;
+  sequence: number;
+  strokeId: string;
+  reason: "drawer-disconnected" | "turn-ended" | "stroke-interrupted";
+}
+
+export interface DrawingUndoEvent {
+  gameId: string;
+  stateVersion: number;
+  sequence: number;
+  targetStrokeId: string;
+}
+
+export interface DrawingClearEvent {
+  gameId: string;
+  stateVersion: number;
+  sequence: number;
+}
+
+export interface DrawingErrorEvent {
+  code: DrawingErrorCode;
+  message: string;
+}
+
+export interface ClientToServerEvents {
+  "drawing:stroke:start": (
+    payload: DrawingStrokeStartRequest,
+    acknowledgement: DrawingActionAcknowledgement,
+  ) => void;
+  "drawing:stroke:points": (
+    payload: DrawingStrokePointsRequest,
+    acknowledgement: DrawingActionAcknowledgement,
+  ) => void;
+  "drawing:stroke:end": (
+    payload: DrawingStrokeEndRequest,
+    acknowledgement: DrawingActionAcknowledgement,
+  ) => void;
+  "drawing:undo": (
+    payload: DrawingUndoRequest,
+    acknowledgement: DrawingActionAcknowledgement,
+  ) => void;
+  "drawing:clear": (
+    payload: DrawingClearRequest,
+    acknowledgement: DrawingActionAcknowledgement,
+  ) => void;
+  "drawing:history:request": (
+    payload: DrawingHistoryRequest,
+    acknowledgement: DrawingActionAcknowledgement,
+  ) => void;
+}
+
+export interface ServerToClientEvents {
+  "drawing:stroke": (payload: DrawingStrokeEvent) => void;
+  "drawing:stroke:points": (payload: DrawingStrokePointsEvent) => void;
+  "drawing:stroke:end": (payload: DrawingStrokeEndEvent) => void;
+  "drawing:stroke:cancel": (payload: DrawingStrokeCancelEvent) => void;
+  "drawing:undo": (payload: DrawingUndoEvent) => void;
+  "drawing:clear": (payload: DrawingClearEvent) => void;
+  "drawing:history:snapshot": (snapshot: DrawingHistorySnapshot) => void;
+  "drawing:error": (payload: DrawingErrorEvent) => void;
+}

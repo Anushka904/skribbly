@@ -18,8 +18,13 @@ import {
   updateRoomSettingsRequestSchema,
   type RoomActionAcknowledgement,
 } from "@skribbly/contracts";
+import {
+  DrawingSessionManager,
+  type DrawingSessionManagerOptions,
+} from "../../modules/game/DrawingSessionManager.js";
 import { GameSessionManager, type GameSessionManagerOptions } from "../../modules/game/GameSessionManager.js";
 import { RoomManager } from "../../modules/rooms/RoomManager.js";
+import { registerDrawingSocketHandlers } from "./drawingHandlers.js";
 import { registerPingHandler } from "./pingHandler.js";
 
 type SkribblyServer = Server<ClientToServerEvents, ServerToClientEvents>;
@@ -101,6 +106,7 @@ function emitRoomSettingsUpdated(
 export interface RoomSocketRuntime {
   roomManager: RoomManager;
   gameSessionManager: GameSessionManager;
+  drawingSessionManager: DrawingSessionManager;
   dispose: () => void;
 }
 
@@ -108,6 +114,7 @@ export interface RoomSocketOptions {
   hostReconnectGraceMs?: number;
   playerReconnectGraceMs?: number;
   gameOptions?: GameSessionManagerOptions;
+  drawingOptions?: DrawingSessionManagerOptions;
 }
 
 export function registerSocketHandlers(
@@ -117,13 +124,25 @@ export function registerSocketHandlers(
   const hostReconnectGraceMs = options.hostReconnectGraceMs ?? 20_000;
   const playerReconnectGraceMs = options.playerReconnectGraceMs ?? 60_000;
   const rooms = new RoomManager();
-  const games = new GameSessionManager(io, rooms, options.gameOptions);
+  let drawings: DrawingSessionManager | null = null;
+  const games = new GameSessionManager(io, rooms, {
+    ...(options.gameOptions ?? {}),
+    onStateChanged: (roomId, snapshot) => drawings?.onGameStateChanged(roomId, snapshot),
+  });
+  drawings = new DrawingSessionManager(io, rooms, games, {
+    ...(options.drawingOptions ?? {}),
+    // Drawing authorization must evaluate the same absolute server deadline
+    // against the exact clock source used by the authoritative game engine.
+    ...(options.gameOptions?.now === undefined ? {} : { now: options.gameOptions.now }),
+  });
+  const drawingSessions = drawings;
   const hostTransferTimers = new Map<string, NodeJS.Timeout>();
   const playerCleanupTimers = new Map<string, NodeJS.Timeout>();
 
   io.on("connection", (socket) => {
     console.info("[socket] Client connected:", socket.id);
     registerPingHandler(socket);
+    registerDrawingSocketHandlers(socket, drawingSessions);
 
     const sessionToken =
       typeof socket.handshake.auth?.sessionToken === "string"
@@ -156,6 +175,7 @@ export function registerSocketHandlers(
           status: "connected",
         });
         games.onPlayerReconnected(resumed.roomId, resumed.playerId, socket.id);
+        drawingSessions.onPlayerReconnected(resumed.roomId, resumed.playerId, socket.id);
       }
     }
 
@@ -253,7 +273,11 @@ export function registerSocketHandlers(
         delete socket.data.playerId;
         delete socket.data.roomId;
 
-        if (roomId && playerId) games.onPlayerRemoved(roomId, playerId);
+        if (roomId && playerId) {
+          games.onPlayerRemoved(roomId, playerId);
+          drawingSessions.onPlayerRemoved(roomId, playerId);
+        }
+        if (roomId && !result.room) drawingSessions.onRoomClosed(roomId);
         if (result.room && roomId) {
           emitRoomSnapshot(io, rooms, roomId, result.room);
           if (player) {
@@ -305,6 +329,7 @@ export function registerSocketHandlers(
       }
 
       games.onPlayerRemoved(kicked.room.roomId, kicked.targetPlayerId);
+      drawingSessions.onPlayerRemoved(kicked.room.roomId, kicked.targetPlayerId);
       emitRoomSnapshot(io, rooms, kicked.room.roomId, kicked.room);
       io.to(socketRoom(kicked.room.roomId)).emit("room:player:left", {
         playerId: kicked.targetPlayerId,
@@ -373,6 +398,7 @@ export function registerSocketHandlers(
       delete socket.data.roomId;
 
       games.onPlayerDisconnected(disconnected.roomId, disconnected.playerId);
+      drawingSessions.onPlayerDisconnected(disconnected.roomId, disconnected.playerId);
       emitRoomSnapshot(io, rooms, disconnected.roomId, disconnected.room);
       io.to(socketRoom(disconnected.roomId)).emit("presence:update", {
         playerId: disconnected.playerId,
@@ -392,7 +418,9 @@ export function registerSocketHandlers(
         hostTransferTimers.delete(disconnected.playerId);
 
         games.onPlayerRemoved(disconnected.roomId, disconnected.playerId);
+        drawingSessions.onPlayerRemoved(disconnected.roomId, disconnected.playerId);
         if (removed.closed) {
+          drawingSessions.onRoomClosed(removed.roomId);
           io.to(socketRoom(removed.roomId)).emit("room:closed", {
             roomCode: removed.roomCode,
             reason: "The room is now empty.",
@@ -440,8 +468,10 @@ export function registerSocketHandlers(
   return {
     roomManager: rooms,
     gameSessionManager: games,
+    drawingSessionManager: drawingSessions,
     dispose: () => {
       games.dispose();
+      drawingSessions.dispose();
       for (const timer of hostTransferTimers.values()) clearTimeout(timer);
       for (const timer of playerCleanupTimers.values()) clearTimeout(timer);
       hostTransferTimers.clear();
