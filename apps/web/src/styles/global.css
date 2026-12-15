@@ -333,6 +333,77 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .lobby-room-bar__divider { width: 1px; height: 37px; background: var(--color-line); }
 .invitation-controls { display: flex; align-items: center; justify-content: flex-end; gap: 9px; flex-wrap: wrap; }
 .copy-feedback { color: #5c8669; font-size: 10px; font-weight: 700; }
+.copy-manual {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--color-muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+.copy-manual input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 1.5px solid rgba(52,51,47,.22);
+  border-radius: 10px;
+  background: #fffefa;
+  color: var(--color-ink);
+  font-size: 12px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.copy-manual small {
+  color: var(--color-muted);
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.copy-manual--code { flex-basis: 100%; }
+.share-dialog { display: flex; flex-direction: column; gap: 12px; }
+.share-dialog__intro { margin: 0; color: var(--color-muted); font-size: 13px; line-height: 1.55; }
+.share-dialog__note { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(244,211,107,.16); color: #746443; font-size: 11px; line-height: 1.5; }
+.share-dialog__feedback { margin: 0; color: #5c8669; font-size: 11px; font-weight: 700; }
+.share-platform-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.share-platform-link,
+.share-platform-button {
+  display: flex;
+  min-width: 0;
+  min-height: 72px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 12px 13px;
+  border: 1.5px solid rgba(52,51,47,.2);
+  border-radius: 13px;
+  background: #fffefa;
+  color: var(--color-ink);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+.share-platform-link:hover,
+.share-platform-button:hover { background: rgba(244,211,107,.12); box-shadow: 2px 3px 0 rgba(52,51,47,.09); transform: translateY(-1px); }
+.share-platform-button { font: inherit; }
+.share-platform-button--featured { min-height: 64px; border-color: rgba(70,125,92,.35); background: rgba(154,205,175,.15); }
+.share-platform-link__title,
+.share-platform-button__title { font-size: 13px; font-weight: 800; }
+.share-platform-link__hint,
+.share-platform-button__hint { color: var(--color-muted); font-size: 10px; font-weight: 500; line-height: 1.4; }
+@media (max-width: 430px) {
+  .share-platform-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .share-platform-link, .share-platform-button { min-height: 78px; padding: 11px; }
+}
+@media (max-width: 620px) {
+  .room-code { flex-wrap: wrap; }
+  .room-code .copy-manual { flex-basis: 100%; }
+  .invitation-controls .copy-manual { flex-basis: 100%; }
+}
+
 .lobby-content-grid { width: min(1240px, 100%); margin: 0 auto; display: grid; grid-template-columns: minmax(290px,.85fr) minmax(0,1.15fr); align-items: start; gap: 19px; }
 .lobby-players-panel, .lobby-settings-card { padding: 22px; }
 .room-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 17px; }
@@ -610,6 +681,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 10;
+  touch-action: none;
   max-height: min(62vh, 680px);
   overflow: hidden;
   border: 2px solid var(--color-ink);
@@ -630,13 +702,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .drawing-board__input {
   z-index: 1;
   display: block;
+  pointer-events: auto;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   outline-offset: -4px;
 }
 .drawing-board.is-drawable .drawing-board__input { cursor: crosshair; }
 .drawing-board__input.is-eraser { cursor: cell; }
 .drawing-board__view-only {
   position: absolute;
+  pointer-events: none;
   z-index: 2;
   right: 12px;
   bottom: 11px;
@@ -652,6 +728,37 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .drawing-board__view-only span { margin-right: 4px; }
 .drawing-board-caption { min-height: 31px; font-weight: 600; }
 .drawing-board-caption span:last-child { font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+.drawing-sync-recovery {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 7px;
+  padding: 8px 10px;
+  border: 1px solid rgba(209,103,89,.24);
+  border-radius: 10px;
+  background: rgba(241,132,115,.09);
+  color: #a74d42;
+  font-size: 10px;
+  line-height: 1.45;
+}
+.drawing-sync-recovery button {
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid rgba(52,51,47,.2);
+  border-radius: 9px;
+  background: #fffefa;
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+.drawing-sync-recovery button:focus-visible {
+  outline: 3px solid rgba(121,196,229,.9);
+  outline-offset: 2px;
+}
+
 .drawing-toolbar {
   display: flex;
   align-items: center;
@@ -822,6 +929,39 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .drawing-toolbar { border-radius: 12px; }
   .drawing-history-tools button { min-height: 32px; padding: 0 7px; }
 }
+/* Mobile drawing controls use larger hit areas without enlarging the visible color dots. */
+@media (max-width: 700px) {
+  .drawing-tool-button,
+  .drawing-history-tools button {
+    min-height: 44px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .drawing-color-swatch {
+    width: 40px;
+    height: 40px;
+    padding: 10px;
+    border: 0;
+    background-clip: content-box;
+  }
+
+  .drawing-color-swatch.is-selected {
+    outline-offset: -3px;
+    transform: none;
+  }
+
+  .drawing-custom-color {
+    width: 40px;
+    height: 40px;
+  }
+
+  .drawing-size-button {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .drawing-tool-button, .drawing-history-tools button { transition: none; }
   .drawing-tool-button:active:not(:disabled), .drawing-history-tools button:active:not(:disabled) { transform: none; }

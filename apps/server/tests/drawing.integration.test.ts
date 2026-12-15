@@ -275,6 +275,20 @@ describe("authoritative drawing protocol over three real Socket.IO clients", () 
       expect(history.operations).toEqual([]);
     }
 
+    // Simulate a lost in-memory drawing session while the game itself remains
+    // in DRAWING. The next history request must repair the session on demand.
+    const roomId = created.room.roomId;
+    application.drawingSessionManager.onRoomClosed(roomId);
+    const recoveredHistoryEvent = waitForHistory(host);
+    const recoveredHistoryAck = await host.timeout(3_000).emitWithAck("drawing:history:request", { gameId });
+    expect(recoveredHistoryAck.ok).toBe(true);
+    if (!recoveredHistoryAck.ok) throw new Error(recoveredHistoryAck.error.message);
+    expect(recoveredHistoryAck.history?.sequence).toBe(0);
+    const recoveredHistory = await recoveredHistoryEvent;
+    expect(recoveredHistory.gameId).toBe(gameId);
+    expect(recoveredHistory.sequence).toBe(0);
+    expect(application.drawingSessionManager.getHistory(roomId)?.sequence).toBe(0);
+
     const strokeId = randomUUID();
     const startedOnGuest = waitForEvent<DrawingStrokeEvent>(guest, "drawing:stroke");
     const startedOnThird = waitForEvent<DrawingStrokeEvent>(third, "drawing:stroke");

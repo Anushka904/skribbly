@@ -129,7 +129,7 @@ export function GameChatPanel({ gameId, stateVersion, disabled }: GameChatPanelP
       <form className="game-chat-panel__form" onSubmit={(event) => void submit(event)}>
         <textarea
           aria-label="Chat or guess"
-          placeholder={disabled ? "Game finished" : "Type a message or guess…"}
+          placeholder={disabled ? "Chat unavailable right now" : "Type a message or guess…"}
           value={draft}
           maxLength={200}
           rows={1}

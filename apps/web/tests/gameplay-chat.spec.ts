@@ -73,6 +73,10 @@ test("three independent browsers chat, receive private close feedback, guess, sc
     expect(["butterfly", "telescope", "watermelon"]).toContain(secret);
     await expect(guest.getByTestId("masked-word")).toBeVisible();
     await expect(invitee.getByTestId("masked-word")).toBeVisible();
+    await expect(host.getByLabel("Chat or guess")).toBeDisabled();
+    await expect(host.getByRole("button", { name: "Send message" })).toBeDisabled();
+    await expect(guest.getByLabel("Chat or guess")).toBeEnabled();
+    await expect(invitee.getByLabel("Chat or guess")).toBeEnabled();
     await expect(guest.locator("body")).not.toContainText(secret);
     await expect(invitee.locator("body")).not.toContainText(secret);
 
@@ -128,6 +132,9 @@ test("three independent browsers chat, receive private close feedback, guess, sc
     await host.waitForTimeout(4_500);
     await expect(host.getByTestId("masked-word")).toHaveText(hiddenMask);
     await expect(host.getByTestId("game-stage")).toHaveAttribute("data-phase", "DRAWING");
+    await expect(guest.getByLabel("Chat or guess")).toBeDisabled();
+    await expect(host.getByLabel("Chat or guess")).toBeEnabled();
+    await expect(invitee.getByLabel("Chat or guess")).toBeEnabled();
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
   }

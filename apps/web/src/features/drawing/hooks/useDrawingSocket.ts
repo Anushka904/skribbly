@@ -84,6 +84,9 @@ export function useDrawingSocket(gameId: string, stateVersion: number) {
           useDrawingStore.getState().setError(result.error.message);
         } else if (result.history) {
           acceptSnapshot(result.history);
+        } else {
+          useDrawingStore.getState().setSyncStatus("error");
+          useDrawingStore.getState().setError("The server did not return drawing history. Retry board sync.");
         }
       } catch {
         if (isCurrentSession()) {

@@ -824,7 +824,7 @@ export interface GameChatActionSuccess {
 export interface GameChatActionFailure {
   ok: false;
   error: {
-    code: "GAME_CHAT_INVALID" | "GAME_CHAT_RATE_LIMITED" | "GAME_NOT_FOUND" | "GAME_NOT_IN_ROOM" | "GAME_NOT_ACTIVE" | "GAME_STALE_STATE";
+    code: "GAME_CHAT_INVALID" | "GAME_CHAT_RATE_LIMITED" | "GAME_CHAT_DRAWER_RESTRICTED" | "GAME_NOT_FOUND" | "GAME_NOT_IN_ROOM" | "GAME_NOT_ACTIVE" | "GAME_STALE_STATE";
     message: string;
   };
 }

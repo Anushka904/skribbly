@@ -21,6 +21,7 @@ import type {
 import { useAppStore } from "@/stores/appStore";
 import { useRoomStore } from "@/stores/roomStore";
 import { useGameStore } from "@/stores/gameStore";
+import { resolveSocketServerUrl } from "./resolveSocketServerUrl";
 
 type SkribblySocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -30,7 +31,11 @@ let socket: SkribblySocket | null = null;
 let chatHistoryLoadedForGame: string | null = null;
 
 function getServerUrl(): string {
-  return import.meta.env.VITE_SERVER_URL || "http://localhost:3001";
+  return resolveSocketServerUrl(
+    import.meta.env.VITE_SERVER_URL,
+    window.location.hostname,
+    window.location.origin,
+  );
 }
 
 export function getRoomSessionToken(): string | null {

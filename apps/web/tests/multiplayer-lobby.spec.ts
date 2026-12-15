@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("three independent browsers create, join, synchronize and leave a private lobby", async ({ browser }) => {
   const contexts = await Promise.all([
-    browser.newContext(),
+    browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }),
     browser.newContext(),
     browser.newContext(),
   ]);
@@ -17,12 +17,15 @@ test("three independent browsers create, join, synchronize and leave a private l
       expect(host.locator(".connection-status--connected")).toBeVisible({ timeout: 20_000 }),
       expect(guest.locator(".connection-status--connected")).toBeVisible({ timeout: 20_000 }),
     ]);
+    await expect.poll(() => host.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
     await host.getByLabel("Your nickname").fill("SketchHost");
     await guest.getByLabel("Your nickname").fill("SketchB");
-    await host.getByRole("button", { name: /Create a room/ }).click();
+    await host.getByRole("button", { name: /Create a room/ }).tap();
 
     await expect(host).toHaveURL(/\/room\/[A-HJ-NP-Z2-9]{6}$/);
+    await expect(host.locator(".lobby-footer-actions")).toBeVisible();
+    await expect.poll(() => host.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(host.getByTestId("player-list")).toContainText("SketchHost");
     const roomCode = (await host.getByTestId("room-code").textContent())?.trim();
     expect(roomCode).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
@@ -46,6 +49,7 @@ test("three independent browsers create, join, synchronize and leave a private l
       await expect(page.locator(".player-count")).toHaveText("3/8");
     }
 
+    await host.getByRole("button", { name: "I'm ready!" }).tap();
     await guest.getByRole("button", { name: "I'm ready!" }).click();
     const guestCardOnHost = host.locator(".lobby-player-card").filter({ hasText: "SketchB" });
     await expect(guestCardOnHost).toContainText("Ready to doodle");

@@ -9,6 +9,7 @@ import { getSocket } from "@/services/socket/socket";
 import { useDrawingStore } from "../store/drawingStore";
 import { normalizePointerPoint } from "../services/coordinateTransform";
 import { DrawingQueue } from "../services/drawingQueue";
+import { createDrawingStrokeId } from "../services/strokeId";
 import { drawPreviewPath, drawPreviewSegment } from "../services/canvasRenderer";
 
 interface ActiveInput {
@@ -26,6 +27,7 @@ interface ActiveInput {
 
 interface UseDrawingInputOptions {
   canvasRef: RefObject<HTMLCanvasElement | null>;
+  inputTargetRef: RefObject<HTMLDivElement | null>;
   gameId: string;
   stateVersion: number;
   canDraw: boolean;
@@ -40,6 +42,7 @@ function messageFromResult(result: DrawingActionResult): string | null {
 
 export function useDrawingInput({
   canvasRef,
+  inputTargetRef,
   gameId,
   stateVersion,
   canDraw,
@@ -164,13 +167,14 @@ export function useDrawingInput({
     if (active.pendingPoints.length >= 16) flushPoints(active);
   }, [canvasRef, flushPoints]);
 
-  const pointFromEvent = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
+  const pointFromEvent = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = canvasRef.current?.getBoundingClientRect()
+      ?? event.currentTarget.getBoundingClientRect();
     const pressure = event.pointerType === "mouse" || event.pressure <= 0 ? 0.5 : event.pressure;
     return normalizePointerPoint(event.clientX, event.clientY, rect, pressure);
-  }, []);
+  }, [canvasRef]);
 
-  const finish = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
+  const finish = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const active = activeRef.current;
     if (!active || active.pointerId !== event.pointerId || finishingRef.current) return;
     event.preventDefault();
@@ -216,7 +220,7 @@ export function useDrawingInput({
     });
   }, [addPoint, canvasRef, failStroke, flushPoints, gameId, pointFromEvent, requestHistory, stateVersion]);
 
-  const onPointerDown = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
+  const onPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const settings = useDrawingStore.getState();
     if (
       !canDraw
@@ -224,13 +228,21 @@ export function useDrawingInput({
       || settings.commandPending
       || activeRef.current
       || finishingRef.current
-      || event.button !== 0
+      || (event.pointerType === "mouse" && event.button !== 0)
     ) return;
     event.preventDefault();
+    let strokeId: string;
+    try {
+      strokeId = createDrawingStrokeId();
+    } catch {
+      settings.setError("This browser cannot securely create drawing IDs. Please use an up-to-date browser.");
+      return;
+    }
+    settings.setError(null);
     const point = pointFromEvent(event);
     const active: ActiveInput = {
       pointerId: event.pointerId,
-      strokeId: globalThis.crypto.randomUUID(),
+      strokeId,
       points: [point],
       pendingPoints: [],
       batchIndex: 0,
@@ -267,15 +279,16 @@ export function useDrawingInput({
     });
   }, [canDraw, canvasRef, failStroke, pointFromEvent, sendStart]);
 
-  const onPointerMove = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
+  const onPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const active = activeRef.current;
     if (!active || active.pointerId !== event.pointerId || finishingRef.current) return;
     event.preventDefault();
     addPoint(active, pointFromEvent(event));
-  }, [addPoint, pointFromEvent]);
+  }, [addPoint, inputTargetRef, pointFromEvent]);
 
-  const onPointerUp = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => finish(event), [finish]);
-  const onPointerCancel = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => finish(event), [finish]);
+  const onPointerUp = useCallback((event: ReactPointerEvent<HTMLDivElement>) => finish(event), [finish]);
+  const onPointerCancel = useCallback((event: ReactPointerEvent<HTMLDivElement>) => finish(event), [finish]);
+  const onLostPointerCapture = useCallback((event: ReactPointerEvent<HTMLDivElement>) => finish(event), [finish]);
 
   useEffect(() => {
     const active = activeRef.current;
@@ -324,10 +337,11 @@ export function useDrawingInput({
     }
 
     const canvas = canvasRef.current;
+    const inputTarget = inputTargetRef.current;
     const context = canvas?.getContext("2d");
     if (canvas && context) {
       try {
-        if (canvas.hasPointerCapture(active.pointerId)) canvas.releasePointerCapture(active.pointerId);
+        if (inputTarget?.hasPointerCapture(active.pointerId)) inputTarget.releasePointerCapture(active.pointerId);
       } catch {
         // The pointer may already have been released by the browser.
       }
@@ -336,13 +350,14 @@ export function useDrawingInput({
 
     await active.queue.drain();
     finishingRef.current = false;
-  }, [canvasRef, gameId, stateVersion]);
+  }, [canvasRef, inputTargetRef, gameId, stateVersion]);
 
   return {
     onPointerDown,
     onPointerMove,
     onPointerUp,
     onPointerCancel,
+    onLostPointerCapture,
     cancelActive,
   };
 }
