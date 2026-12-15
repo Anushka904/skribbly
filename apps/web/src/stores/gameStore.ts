@@ -3,6 +3,10 @@ import type {
   GameSnapshot,
   GameWordOptionsEvent,
   GamePrivateWordEvent,
+  GameChatMessage,
+  GameGuessCloseEvent,
+  GameLeaderboardEntry,
+  GameRoundSummaryEvent,
 } from "@skribbly/contracts";
 
 interface GameStore {
@@ -13,6 +17,15 @@ interface GameStore {
   isSubmitting: boolean;
   error: string | null;
   notice: string | null;
+  chatMessages: GameChatMessage[];
+  guessFeedback: GameGuessCloseEvent | null;
+  leaderboard: GameLeaderboardEntry[];
+  roundSummary: GameRoundSummaryEvent | null;
+  setChatMessage: (message: GameChatMessage) => void;
+  setChatHistory: (gameId: string, messages: GameChatMessage[]) => void;
+  setGuessFeedback: (feedback: GameGuessCloseEvent | null) => void;
+  setLeaderboard: (gameId: string, entries: GameLeaderboardEntry[]) => void;
+  setRoundSummary: (summary: GameRoundSummaryEvent) => void;
   setSnapshot: (snapshot: GameSnapshot) => void;
   setWordOptions: (payload: GameWordOptionsEvent) => void;
   setPrivateWord: (payload: GamePrivateWordEvent) => void;
@@ -31,17 +44,38 @@ export const useGameStore = create<GameStore>((set, get) => ({
   isSubmitting: false,
   error: null,
   notice: null,
-  setSnapshot: (snapshot) => set((state) => ({
-    snapshot,
-    wordChoices: state.snapshot?.gameId === snapshot.gameId
-      && state.snapshot.stateVersion === snapshot.stateVersion
-      ? state.wordChoices
-      : [],
-    privateWord: snapshot.phase === "DRAWING" && state.snapshot?.gameId === snapshot.gameId
-      ? state.privateWord
-      : null,
-    error: null,
-  })),
+  chatMessages: [],
+  guessFeedback: null,
+  leaderboard: [],
+  roundSummary: null,
+  setChatMessage: (message) => set((state) => {
+    if (state.snapshot?.gameId !== message.gameId || state.chatMessages.some((entry) => entry.messageId === message.messageId)) return state;
+    return { chatMessages: [...state.chatMessages, message].slice(-50) };
+  }),
+  setChatHistory: (gameId, messages) => set((state) =>
+    state.snapshot?.gameId === gameId ? { chatMessages: messages.slice(-50) } : state,
+  ),
+  setGuessFeedback: (guessFeedback) => set({ guessFeedback }),
+  setLeaderboard: (gameId, leaderboard) => set((state) =>
+    state.snapshot?.gameId === gameId ? { leaderboard: [...leaderboard] } : state,
+  ),
+  setRoundSummary: (roundSummary) => set((state) =>
+    state.snapshot?.gameId === roundSummary.gameId ? { roundSummary } : state,
+  ),
+  setSnapshot: (snapshot) => set((state) => {
+    const sameGame = state.snapshot?.gameId === snapshot.gameId;
+    const sameTurn = sameGame && state.snapshot?.turnNumber === snapshot.turnNumber;
+    return {
+      snapshot,
+      wordChoices: sameGame && state.snapshot?.stateVersion === snapshot.stateVersion ? state.wordChoices : [],
+      privateWord: snapshot.phase === "DRAWING" && sameGame ? state.privateWord : null,
+      chatMessages: sameGame ? state.chatMessages : [],
+      leaderboard: sameGame ? state.leaderboard : [],
+      roundSummary: sameTurn ? state.roundSummary : null,
+      guessFeedback: sameTurn ? state.guessFeedback : null,
+      error: null,
+    };
+  }),
   setWordOptions: (payload) => {
     const snapshot = get().snapshot;
     if (
@@ -71,5 +105,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     isSubmitting: false,
     error: null,
     notice: null,
+    chatMessages: [],
+    guessFeedback: null,
+    leaderboard: [],
+    roundSummary: null,
   }),
 }));

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
 import { DrawingCanvas } from "@/features/drawing/components/DrawingCanvas";
+import { GameChatPanel } from "@/features/chat/components/GameChatPanel";
+import { GameLeaderboard } from "@/features/chat/components/GameLeaderboard";
 import { chooseGameWord, leaveRoom } from "@/services/socket/socket";
 import { navigate } from "@/services/router";
 import { useGameStore } from "@/stores/gameStore";
@@ -21,6 +23,7 @@ export default function GamePage() {
   const submitting = useGameStore((state) => state.isSubmitting);
   const gameError = useGameStore((state) => state.error);
   const notice = useGameStore((state) => state.notice);
+  const roundSummary = useGameStore((state) => state.roundSummary);
   const setNotice = useGameStore((state) => state.setNotice);
   const selfPlayerId = useRoomStore((state) => state.selfPlayerId);
   const room = useRoomStore((state) => state.snapshot);
@@ -172,7 +175,14 @@ export default function GamePage() {
                 canDraw={canDraw}
               />
             </div>
-            <aside className="drawing-player-panel" aria-label="Players in this game">
+            <aside className="game-side-panel" aria-label="Game chat and scores">
+              <GameChatPanel
+                gameId={activeGame.gameId}
+                stateVersion={activeGame.stateVersion}
+                disabled={activeGame.phase === "GAME_OVER"}
+              />
+              <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
+              <div className="drawing-player-panel" aria-label="Players in this game">
               <div className="drawing-player-panel__heading">
                 <span className="section-kicker">YOUR CREW</span>
                 <strong>{players.length} players</strong>
@@ -197,6 +207,7 @@ export default function GamePage() {
                 <span aria-hidden="true">✳</span>
                 {isDrawer ? "Keep the word secret. Let the lines do the talking." : "Watch the strokes closely. Every update is live."}
               </div>
+            </div>
             </aside>
           </div>
         ) : null}
@@ -206,7 +217,20 @@ export default function GamePage() {
             <span aria-hidden="true" className="phase-sticker phase-sticker--mint">✓</span>
             <span className="section-kicker">TURN COMPLETE</span>
             <h2>This turn is complete.</h2>
-            <p>The selected word stays private in this phase. The next drawer will be up shortly.</p>
+            {roundSummary?.correctWord ? (
+              <p>The word was <strong className="round-summary__word">{roundSummary.correctWord}</strong>.</p>
+            ) : (
+              <p>No word was selected this turn.</p>
+            )}
+            <p>{roundSummary?.completionReason === "everyone_guessed" ? "Everyone guessed correctly!" : "Time is up—nice drawing!"}</p>
+            {roundSummary ? (
+              <div className="round-summary__scores">
+                {Object.entries(roundSummary.scoreDeltas).filter(([, points]) => points > 0).map(([playerId, points]) => {
+                  const player = room?.players.find((entry) => entry.playerId === playerId);
+                  return <div key={playerId}><strong>{player?.nickname ?? "Player"}</strong><span>+{points} points</span></div>;
+                })}
+              </div>
+            ) : <p>Calculating the round summary…</p>}
           </div>
         ) : null}
 
@@ -215,9 +239,9 @@ export default function GamePage() {
             <span aria-hidden="true" className="phase-sticker phase-sticker--coral">★</span>
             <span className="section-kicker">ALL ROUNDS COMPLETE</span>
             <h2>That’s a wrap, doodlers!</h2>
-            <p>Your crew completed {activeGame.totalRounds} rounds. Scoring and the final podium arrive in a later phase.</p>
+            <p>Your crew completed {activeGame.totalRounds} rounds. Here are the final scores.</p>
             <div className="game-final-roster" data-testid="game-final-roster">
-              {activeGame.playerOrder.map((playerId, index) => {
+              {[...activeGame.playerOrder].sort((left, right) => (activeGame.scores[right] ?? 0) - (activeGame.scores[left] ?? 0)).map((playerId, index) => {
                 const player = room?.players.find((entry) => entry.playerId === playerId);
                 return (
                   <div className="game-final-player" key={playerId}>

@@ -4,6 +4,9 @@ import type {
   ChooseGameWordRequest,
   CreateRoomRequest,
   GameActionResult,
+  GameChatActionResult,
+  GameChatHistoryRequest,
+  GameChatSendRequest,
   ErrorPayload,
   GuestProfile,
   JoinRoomRequest,
@@ -183,6 +186,35 @@ export function connectSocket(): SkribblySocket {
   instance.on("game:error", (payload) => {
     useGameStore.getState().setError(payload.message);
   });
+  instance.on("game:chat:message", (message) => {
+    useGameStore.getState().setChatMessage(message);
+  });
+  instance.on("game:chat:history", (payload) => {
+    useGameStore.getState().setChatHistory(payload.gameId, payload.messages);
+  });
+  instance.on("game:guess:close", (payload) => {
+    useGameStore.getState().setGuessFeedback(payload);
+  });
+  instance.on("game:guess:correct", (payload) => {
+    useGameStore.getState().setNotice(payload.nickname + " guessed correctly! +" + payload.points + " points");
+  });
+  instance.on("game:leaderboard:update", (payload) => {
+    useGameStore.getState().setLeaderboard(payload.gameId, payload.entries);
+  });
+  instance.on("game:round:summary", (payload) => {
+    useGameStore.getState().setRoundSummary(payload);
+  });
+  instance.on("game:hint:revealed", (payload) => {
+    const current = useGameStore.getState().snapshot;
+    if (
+      current?.gameId === payload.gameId
+      && current.stateVersion === payload.stateVersion
+      && current.phase === "DRAWING"
+    ) {
+      useGameStore.getState().setSnapshot({ ...current, maskedWord: payload.maskedWord });
+    }
+  });
+
   instance.io.on("reconnect_attempt", handleReconnectAttempt);
   instance.io.on("reconnect_failed", handleReconnectFailed);
 
@@ -213,6 +245,13 @@ export function disconnectSocket(): void {
   socket.off("game:word:private");
   socket.off("game:timer:update");
   socket.off("game:error");
+  socket.off("game:chat:message");
+  socket.off("game:chat:history");
+  socket.off("game:guess:close");
+  socket.off("game:guess:correct");
+  socket.off("game:leaderboard:update");
+  socket.off("game:round:summary");
+  socket.off("game:hint:revealed");
   socket.io.off("reconnect_attempt");
   socket.io.off("reconnect_failed");
   socket.disconnect();
@@ -332,4 +371,18 @@ export function requestGameState(gameId: string): Promise<GameActionResult> {
   return handleGameAction(() =>
     requireConnectedSocket().timeout(8_000).emitWithAck("game:state:request", payload),
   );
+}
+
+export function sendGameChat(
+  gameId: string,
+  stateVersion: number,
+  message: string,
+): Promise<GameChatActionResult> {
+  const payload: GameChatSendRequest = { gameId, stateVersion, message };
+  return requireConnectedSocket().timeout(8_000).emitWithAck("game:chat:send", payload);
+}
+
+export function requestGameChatHistory(gameId: string): Promise<GameChatActionResult> {
+  const payload: GameChatHistoryRequest = { gameId };
+  return requireConnectedSocket().timeout(8_000).emitWithAck("game:chat:history:request", payload);
 }
