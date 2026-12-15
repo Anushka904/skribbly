@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { useRoomStore } from "@/stores/roomStore";
@@ -20,17 +20,10 @@ export function JoinRoomModal({
   onClose,
   onJoined,
 }: JoinRoomModalProps) {
-  const [roomCode, setRoomCode] = useState(initialRoomCode);
+  const [roomCode, setRoomCode] = useState(initialRoomCode.toUpperCase());
   const submitting = useRoomStore((state) => state.isSubmitting);
   const error = useRoomStore((state) => state.error);
   const setError = useRoomStore((state) => state.setError);
-
-  useEffect(() => {
-    if (open) {
-      setRoomCode(initialRoomCode.toUpperCase());
-      setError(null);
-    }
-  }, [open, initialRoomCode, setError]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
