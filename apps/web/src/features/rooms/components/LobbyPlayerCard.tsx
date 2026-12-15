@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from "motion/react";
+import { getMotionTransition } from "@/lib/motion";
 import { Button } from "@/components/ui/Button";
 import { AVATARS } from "@/types/avatar";
 import type { RoomPlayer } from "@skribbly/contracts";
@@ -10,15 +11,17 @@ interface LobbyPlayerCardProps {
 }
 
 export function LobbyPlayerCard({ player, canKick, onKick }: LobbyPlayerCardProps) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = Boolean(useReducedMotion());
   const avatar = AVATARS.find((item) => item.id === player.avatarId) ?? AVATARS[0];
 
   return (
     <motion.article
       className={"lobby-player-card" + (player.ready ? " is-ready" : "")}
-      layout
-      transition={{ duration: 0.2 }}
-      {...(reduceMotion ? {} : { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 } })}
+      layout={!reduceMotion}
+      transition={getMotionTransition(reduceMotion, "list")}
+      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -6 }}
     >
       <div className={"lobby-player-avatar " + (avatar?.background ?? "avatar--paper")}>
         <span aria-hidden="true">{avatar?.emoji ?? "☺"}</span>
