@@ -22,7 +22,6 @@ import { RoomManager } from "../../modules/rooms/RoomManager.js";
 import { registerPingHandler } from "./pingHandler.js";
 
 type SkribblyServer = Server<ClientToServerEvents, ServerToClientEvents>;
-type SkribblySocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
 function socketRoom(roomId: string): string {
   return "room:" + roomId;

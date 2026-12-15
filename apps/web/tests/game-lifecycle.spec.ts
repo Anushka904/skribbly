@@ -8,7 +8,6 @@ test("three independent browsers complete two full rounds with private drawer wo
     browser.newContext(),
     browser.newContext(),
   ]);
-  const [hostContext, guestContext, inviteContext] = contexts;
   const pages = await Promise.all(contexts.map((context) => context.newPage()));
   const [host, guest, invitee] = pages;
 

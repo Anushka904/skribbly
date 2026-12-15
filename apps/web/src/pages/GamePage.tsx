@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/Button";
 import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
 import { chooseGameWord, leaveRoom } from "@/services/socket/socket";
 import { navigate } from "@/services/router";
-import { useAppStore } from "@/stores/appStore";
 import { useGameStore } from "@/stores/gameStore";
 import { useRoomStore } from "@/stores/roomStore";
 
@@ -24,10 +23,12 @@ export default function GamePage() {
   const setNotice = useGameStore((state) => state.setNotice);
   const selfPlayerId = useRoomStore((state) => state.selfPlayerId);
   const room = useRoomStore((state) => state.snapshot);
-  const [clockTick, setClockTick] = useState(Date.now());
+  const [clockTick, setClockTick] = useState(0);
 
   useEffect(() => {
-    const interval = window.setInterval(() => setClockTick(Date.now()), 200);
+    const updateClock = () => setClockTick(Date.now());
+    updateClock();
+    const interval = window.setInterval(updateClock, 200);
     return () => window.clearInterval(interval);
   }, []);
 
