@@ -146,7 +146,7 @@ export default function GamePage() {
         <motion.div
           key={activeGame.phase}
           className="game-stage__phase"
-          initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+          initial={reduceMotion || activeGame.phase === "DRAWING" ? false : { opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           transition={getMotionTransition(reduceMotion, "standard")}
           style={{ width: "100%" }}
