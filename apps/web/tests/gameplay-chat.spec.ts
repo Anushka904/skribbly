@@ -13,7 +13,9 @@ test("three independent browsers chat, receive private close feedback, guess, sc
     browser.newContext({ viewport: { width: 1360, height: 900 } }),
     browser.newContext({ viewport: { width: 1360, height: 900 } }),
   ]);
-  const [host, guest, invitee] = await Promise.all(contexts.map((context) => context.newPage()));
+  const host = await contexts[0]!.newPage();
+  const guest = await contexts[1]!.newPage();
+  const invitee = await contexts[2]!.newPage();
 
   try {
     await Promise.all([host.goto("/"), guest.goto("/")]);
