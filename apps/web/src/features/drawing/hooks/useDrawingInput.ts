@@ -56,6 +56,7 @@ export function useDrawingInput({
     active.failed = true;
     if (activeRef.current === active) activeRef.current = null;
     finishingRef.current = false;
+    inputTargetRef.current?.setAttribute("data-last-drawing-error", message);
     const current = useDrawingStore.getState();
     if (current.gameId !== gameId || current.stateVersion !== stateVersion) return;
     current.setInputActive(false);
@@ -100,6 +101,7 @@ export function useDrawingInput({
       const error = messageFromResult(result);
       if (error) throw new Error(error);
       if (!result.ok || !result.stroke) throw new Error("The server did not confirm the stroke.");
+      inputTargetRef.current?.setAttribute("data-last-stroke-start-ack", String(result.sequence));
       const applied = useDrawingStore.getState().applyOperation({
         sequence: result.sequence,
         type: "stroke:start",
@@ -136,6 +138,7 @@ export function useDrawingInput({
       }, gameId, stateVersion)) {
         await requestHistory();
       }
+      inputTargetRef.current?.setAttribute("data-last-stroke-points-ack", String(result.sequence));
     }).catch((error: unknown) => {
       failStroke(active, error instanceof Error ? error.message : "A drawing update was rejected.");
     });
@@ -204,6 +207,7 @@ export function useDrawingInput({
       }, gameId, stateVersion)) {
         await requestHistory();
       }
+      inputTargetRef.current?.setAttribute("data-last-stroke-end-ack", String(result.sequence));
     }).catch((error: unknown) => {
       failStroke(active, error instanceof Error ? error.message : "The stroke could not be completed.");
     }).finally(() => {
@@ -230,6 +234,16 @@ export function useDrawingInput({
       || (event.pointerType === "mouse" && event.button !== 0)
     ) return;
     event.preventDefault();
+    const target = inputTargetRef.current;
+    if (target) {
+      target.setAttribute("data-last-pointer-down", [
+        event.pointerType,
+        event.pointerId,
+        event.isPrimary,
+        event.button,
+      ].join(":"));
+      target.setAttribute("data-last-drawing-error", "");
+    }
     const point = pointFromEvent(event);
     const active: ActiveInput = {
       pointerId: event.pointerId,
@@ -274,8 +288,13 @@ export function useDrawingInput({
     const active = activeRef.current;
     if (!active || active.pointerId !== event.pointerId || finishingRef.current) return;
     event.preventDefault();
+    const target = inputTargetRef.current;
+    if (target) {
+      const moves = Number(target.getAttribute("data-pointer-move-count") ?? "0");
+      target.setAttribute("data-pointer-move-count", String(moves + 1));
+    }
     addPoint(active, pointFromEvent(event));
-  }, [addPoint, pointFromEvent]);
+  }, [addPoint, inputTargetRef, pointFromEvent]);
 
   const onPointerUp = useCallback((event: ReactPointerEvent<HTMLDivElement>) => finish(event), [finish]);
   const onPointerCancel = useCallback((event: ReactPointerEvent<HTMLDivElement>) => finish(event), [finish]);
