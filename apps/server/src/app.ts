@@ -17,6 +17,7 @@ import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 export interface ApplicationOptions {
   clientOrigin?: string;
+  allowDevelopmentLanOrigins?: boolean;
   hostReconnectGraceMs?: number;
   playerReconnectGraceMs?: number;
   gameOptions?: GameSessionManagerOptions;
@@ -33,10 +34,59 @@ export interface SkribblyApplication {
   disposeSocketRuntime: () => void;
 }
 
-export function createExpressApp(clientOrigin: string): Express {
+function isPrivateIpv4(hostname: string): boolean {
+  const parts = hostname.split(".");
+  if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part))) return false;
+
+  const octets = parts.map(Number);
+  if (octets.some((part) => part < 0 || part > 255)) return false;
+
+  const [first, second] = octets;
+  return first === 10
+    || (first === 172 && second !== undefined && second >= 16 && second <= 31)
+    || (first === 192 && second === 168);
+}
+
+function isDevelopmentLanOrigin(origin: string): boolean {
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== "http:" || url.port !== "5173" || url.pathname !== "/" || url.search || url.hash) {
+      return false;
+    }
+    return isPrivateIpv4(url.hostname) || url.hostname.toLowerCase().endsWith(".local");
+  } catch {
+    return false;
+  }
+}
+
+function createOriginPolicy(clientOrigin: string, allowDevelopmentLanOrigins: boolean) {
+  const configuredOrigin = new URL(clientOrigin).origin;
+  return (
+    origin: string | undefined,
+    callback: (error: Error | null, allow?: boolean | string | string[]) => void,
+  ) => {
+    if (
+      !origin
+      || origin === configuredOrigin
+      || (allowDevelopmentLanOrigins && isDevelopmentLanOrigin(origin))
+    ) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error("This origin is not allowed to connect to Skribbly."));
+  };
+}
+
+export function createExpressApp(
+  clientOrigin: string,
+  allowDevelopmentLanOrigins = false,
+): Express {
   const app = express();
   app.disable("x-powered-by");
-  app.use(cors({ origin: clientOrigin, methods: ["GET", "POST"] }));
+  app.use(cors({
+    origin: createOriginPolicy(clientOrigin, allowDevelopmentLanOrigins),
+    methods: ["GET", "POST"],
+  }));
   app.use(express.json({ limit: "32kb" }));
 
   app.get("/health", (_request, response) => {
@@ -56,10 +106,11 @@ export function createApplicationServer(
   options: ApplicationOptions = {},
 ): SkribblyApplication {
   const clientOrigin = options.clientOrigin ?? "http://localhost:5173";
-  const app = createExpressApp(clientOrigin);
+  const originPolicy = createOriginPolicy(clientOrigin, options.allowDevelopmentLanOrigins ?? false);
+  const app = createExpressApp(clientOrigin, options.allowDevelopmentLanOrigins ?? false);
   const httpServer = createHttpServer(app);
   const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpServer, {
-    cors: { origin: clientOrigin, methods: ["GET", "POST"] },
+    cors: { origin: originPolicy, methods: ["GET", "POST"] },
     transports: ["websocket", "polling"],
   });
 
