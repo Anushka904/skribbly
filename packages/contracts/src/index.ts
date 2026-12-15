@@ -78,7 +78,6 @@ export const roomSettingsSchema = z.object({
 });
 
 export type RoomSettings = z.infer<typeof roomSettingsSchema>;
-export type RoomSettingsPatch = Partial<RoomSettings>;
 export const roomSettingsPatchSchema = z.object({
   maximumPlayers: roomSettingsSchema.shape.maximumPlayers.optional(),
   rounds: roomSettingsSchema.shape.rounds.optional(),
@@ -90,6 +89,8 @@ export const roomSettingsPatchSchema = z.object({
   customWords: roomSettingsSchema.shape.customWords.optional(),
   customOnly: roomSettingsSchema.shape.customOnly.optional(),
 }).strict();
+
+export type RoomSettingsPatch = z.infer<typeof roomSettingsPatchSchema>;
 
 export const defaultRoomSettings: RoomSettings = {
   maximumPlayers: 8,
