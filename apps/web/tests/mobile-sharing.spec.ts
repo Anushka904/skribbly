@@ -11,7 +11,7 @@ async function createMobileRoom(page: import("@playwright/test").Page, nickname:
   await expect(page.locator(".connection-status--connected")).toBeVisible({ timeout: 20_000 });
   await page.getByLabel("Your nickname").fill(nickname);
   await page.getByRole("button", { name: /Create a room/ }).tap();
-  await expect(page).toHaveURL(/\\/room\\/[A-HJ-NP-Z2-9]{6}$/);
+  await expect(page).toHaveURL(new RegExp("room/[A-HJ-NP-Z2-9]{6}$"));
 }
 
 test("room code and invitation copy fall back when Clipboard and Web Share APIs are unavailable", async ({ browser }) => {
