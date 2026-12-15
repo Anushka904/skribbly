@@ -105,14 +105,14 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     await expect(invitee.getByLabel("Clear canvas")).toHaveCount(0);
 
     await host.getByLabel("Red").click();
-    await host.getByLabel("Large brush size").click();
+    await host.locator('.drawing-brush-sizes button[aria-label="Large brush size"]').click();
     await drawWithMouse(host, [[0.12, 0.25], [0.22, 0.33], [0.32, 0.24], [0.42, 0.36]]);
     await host.getByLabel("Custom color").evaluate((element: HTMLInputElement) => {
       element.value = "#287C9E";
       element.dispatchEvent(new Event("input", { bubbles: true }));
       element.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await host.getByLabel("Medium brush size").click();
+    await host.locator('.drawing-brush-sizes button[aria-label="Medium brush size"]').click();
     await drawWithMouse(host, [[0.18, 0.65], [0.3, 0.58], [0.44, 0.7]]);
 
     await host.getByLabel("Eraser").click();
