@@ -546,18 +546,42 @@ export class DrawingSessionManager {
     }
 
     const game = this.games.getPublicSnapshot(roomId);
-    const session = this.sessions.get(roomId);
-    if (!game || game.gameId !== gameId || !session || session.gameId !== gameId) {
+    if (!game || game.gameId !== gameId) {
       return failure("DRAWING_GAME_NOT_FOUND", "This drawing does not belong to the active game.");
     }
     if (!game.playerOrder.includes(playerId)) {
       return failure("DRAWING_NOT_IN_ROOM", "Only players in this game can request its drawing history.");
     }
-    if (
-      session.turnNumber !== game.turnNumber
-      || (game.phase !== "DRAWING" && game.phase !== "ROUND_RESULTS")
-    ) {
+    if (game.phase !== "DRAWING" && game.phase !== "ROUND_RESULTS") {
       return failure("DRAWING_NOT_ACTIVE", "There is no recoverable drawing for the current turn.");
+    }
+
+    let session = this.sessions.get(roomId);
+    const sessionMatchesTurn = Boolean(
+      session
+      && session.gameId === game.gameId
+      && session.turnNumber === game.turnNumber
+      && session.drawerPlayerId === game.drawerPlayerId,
+    );
+
+    // Repair the drawing session on demand if a client requests its initial
+    // history while the game has already entered DRAWING but the state-change
+    // callback was missed during a reconnect or rapid page transition.
+    if (!sessionMatchesTurn) {
+      if (game.phase !== "DRAWING" || !game.drawerPlayerId) {
+        return failure("DRAWING_NOT_ACTIVE", "There is no recoverable drawing for the current turn.");
+      }
+      session = this.createSession(game);
+      this.sessions.set(roomId, session);
+    } else if (session!.stateVersion !== game.stateVersion) {
+      // A public game-state update (for example, a player disconnecting) can
+      // advance stateVersion without changing the drawer or turn. Keep the
+      // canonical board, but seal any in-flight stroke against the new version.
+      session!.stateVersion = game.stateVersion;
+      session!.accepting = game.phase === "DRAWING";
+      if (session!.activeStrokes.size > 0) {
+        this.cancelActiveStroke(roomId, session!, "stroke-interrupted");
+      }
     }
 
     if (!this.consumeRateLimit(playerId)) {
