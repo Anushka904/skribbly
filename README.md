@@ -180,3 +180,14 @@ The active game now includes real-time chat and guess classification. The server
 The live leaderboard is projected from authoritative game scores. Normal turns progressively reveal selected letters using the existing game scheduler; Hidden turns do not reveal letters, and Combination mode follows the existing per-turn policy. The selected word is broadcast only in the explicit round-summary event after the server has entered ROUND_RESULTS.
 
 See [docs/gameplay-chat-scoring.md](docs/gameplay-chat-scoring.md) for scoring, normalization, rate limits, hints and word-privacy rules.
+
+
+## Phase 6.1 — illustrated midnight sketchbook visual identity
+
+The Phase 6.1 frontend refresh gives Skribbly a cohesive charcoal-green, olive and warm-paper visual language across the home screen, room lobby and live game. The game state, Socket.IO contracts, server-authoritative scoring and drawing protocol remain owned by the existing application layers.
+
+The visual system uses deep charcoal green (`#222921`), dark forest olive (`#303B2E`), forest (`#465641`), moss (`#66765D`), sage (`#A3B196`), warm ivory (`#F2EBDD`), aged paper (`#E5DDCA`) and muted star gold (`#D6BF83`). Fraunces is used for display headings and DM Sans for interface text.
+
+The four illustration assets were generated in Creative Claw using the four supplied reference images and Nano Banana 3 at 1K. Their permanent Creative Claw library URLs are currently referenced by the frontend stylesheet; they are not yet vendored into the repository as local binary files.
+
+See [docs/visual-identity.md](docs/visual-identity.md) for the tokens, artwork roles, asset provenance and layout rules.
