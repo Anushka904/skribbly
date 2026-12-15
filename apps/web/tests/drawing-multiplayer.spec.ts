@@ -100,6 +100,19 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     expect(await host.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(host.getByTestId("drawing-canvas")).toBeVisible();
     await expect(host.getByTestId("private-word")).toBeVisible();
+    const mobileControls = [
+      '.drawing-toolbar__tools button[aria-label="Brush"]',
+      '.drawing-toolbar__tools button[aria-label="Eraser"]',
+      '.drawing-colors button[aria-label="Red"]',
+      '.drawing-brush-sizes button[aria-label="Large brush size"]',
+      '.drawing-history-tools button[aria-label="Undo"]',
+      '.drawing-history-tools button[aria-label="Clear canvas"]',
+    ];
+    for (const selector of mobileControls) {
+      const bounds = await host.locator(selector).boundingBox();
+      expect(bounds?.width ?? 0).toBeGreaterThanOrEqual(40);
+      expect(bounds?.height ?? 0).toBeGreaterThanOrEqual(40);
+    }
     await expect(guest.getByTestId("masked-word")).toBeVisible();
     await expect(guest.locator('.drawing-toolbar__tools button[aria-label="Brush"]')).toHaveCount(0);
     await expect(invitee.getByLabel("Clear canvas")).toHaveCount(0);
