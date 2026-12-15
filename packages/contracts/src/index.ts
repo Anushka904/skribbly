@@ -730,7 +730,7 @@ export interface ServerToClientEvents {
 export const gameChatSendRequestSchema = z.object({
   gameId: z.string().uuid(),
   stateVersion: z.number().int().nonnegative(),
-  message: z.string().min(1).max(200),
+  message: z.string().trim().min(1).max(200),
 }).strict();
 
 export const gameChatHistoryRequestSchema = z.object({

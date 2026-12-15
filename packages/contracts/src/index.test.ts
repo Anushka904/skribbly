@@ -108,7 +108,7 @@ describe("Phase 5 chat contracts", () => {
       message: "Hello, doodlers!",
     };
     expect(gameChatSendRequestSchema.safeParse(valid).success).toBe(true);
-    expect(gameChatSendRequestSchema.safeParse({ ...valid, message: " " }).success).toBe(true);
+    expect(gameChatSendRequestSchema.safeParse({ ...valid, message: " " }).success).toBe(false);
     expect(gameChatSendRequestSchema.safeParse({ ...valid, message: "x".repeat(201) }).success).toBe(false);
     expect(gameChatSendRequestSchema.safeParse({ ...valid, senderId: "forged" }).success).toBe(false);
     expect(gameChatSendRequestSchema.safeParse({ ...valid, stateVersion: -1 }).success).toBe(false);
