@@ -52,9 +52,18 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (state.snapshot?.gameId !== message.gameId || state.chatMessages.some((entry) => entry.messageId === message.messageId)) return state;
     return { chatMessages: [...state.chatMessages, message].slice(-50) };
   }),
-  setChatHistory: (gameId, messages) => set((state) =>
-    state.snapshot?.gameId === gameId ? { chatMessages: messages.slice(-50) } : state,
-  ),
+  setChatHistory: (gameId, messages) => set((state) => {
+    if (state.snapshot?.gameId !== gameId) return state;
+    const merged = new Map<string, GameChatMessage>();
+    for (const message of messages) merged.set(message.messageId, message);
+    // Keep any live messages that arrived while the history acknowledgement was in flight.
+    for (const message of state.chatMessages) merged.set(message.messageId, message);
+    return {
+      chatMessages: [...merged.values()]
+        .sort((left, right) => left.createdAt - right.createdAt)
+        .slice(-50),
+    };
+  }),
   setGuessFeedback: (guessFeedback) => set({ guessFeedback }),
   setLeaderboard: (gameId, leaderboard) => set((state) =>
     state.snapshot?.gameId === gameId ? { leaderboard: [...leaderboard] } : state,

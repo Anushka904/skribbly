@@ -153,6 +153,10 @@ export default function GamePage() {
               <div className="game-waiting-chip">✎ {drawer?.nickname ?? "The drawer"} is picking…</div>
             )}
           </div>
+          <div className="game-phase-social">
+            <GameChatPanel gameId={activeGame.gameId} stateVersion={activeGame.stateVersion} disabled={false} />
+            <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
+          </div>
         ) : null}
 
         {activeGame.phase === "DRAWING" ? (
@@ -222,7 +226,13 @@ export default function GamePage() {
             ) : (
               <p>No word was selected this turn.</p>
             )}
-            <p>{roundSummary?.completionReason === "everyone_guessed" ? "Everyone guessed correctly!" : "Time is up—nice drawing!"}</p>
+            <p>{
+              roundSummary?.completionReason === "everyone_guessed" ? "Everyone guessed correctly!"
+                : roundSummary?.completionReason === "drawer_disconnected" ? "The drawer disconnected, so this turn ended."
+                  : roundSummary?.completionReason === "player_removed" ? "The player count changed, so the game ended."
+                    : roundSummary?.completionReason === "skipped" ? "This turn was skipped."
+                      : "Time is up—nice drawing!"
+            }</p>
             {roundSummary ? (
               <div className="round-summary__scores">
                 {Object.entries(roundSummary.scoreDeltas).filter(([, points]) => points > 0).map(([playerId, points]) => {
@@ -231,6 +241,10 @@ export default function GamePage() {
                 })}
               </div>
             ) : <p>Calculating the round summary…</p>}
+          </div>
+          <div className="game-phase-social">
+            <GameChatPanel gameId={activeGame.gameId} stateVersion={activeGame.stateVersion} disabled={false} />
+            <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
           </div>
         ) : null}
 

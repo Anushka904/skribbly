@@ -787,6 +787,28 @@ export class GameSessionManager {
   ): void {
     const snapshot = this.snapshot(active.session, active.revealedPositions);
     const channel = roomChannel(roomId);
+    const { state } = active.session;
+    const systemText = event === "started"
+      ? "The game has started. Good luck, doodlers!"
+      : event === "round-started"
+        ? "Round " + state.roundNumber + " — " + (state.drawerPlayerId ? "the next drawer has the pen." : "get ready.")
+        : event === "round-ended"
+          ? "The turn is complete. The word is revealed in the results."
+          : null;
+    if (systemText) {
+      const message = {
+        messageId: randomUUID(),
+        gameId: state.gameId,
+        playerId: "system",
+        nickname: "Skribbly",
+        avatarId: "spark",
+        kind: "system" as const,
+        text: systemText,
+        createdAt: this.now(),
+      };
+      active.chat.append(message);
+      this.io.to(channel).emit("game:chat:message", message);
+    }
     this.io.to(channel).emit("game:snapshot", snapshot);
     this.emitPhaseAndTurn(roomId, active.session);
 

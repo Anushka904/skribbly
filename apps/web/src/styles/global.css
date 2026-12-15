@@ -897,3 +897,19 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 @media (max-width: 430px) {
   .game-chat-panel { min-height: 260px; }
 }
+
+.game-phase-social {
+  display: grid;
+  width: min(100%, 760px);
+  grid-template-columns: minmax(0, 1.4fr) minmax(210px, .8fr);
+  gap: 14px;
+  margin: 16px auto 0;
+  text-align: left;
+}
+.game-chat-message.is-system { justify-content: center; }
+.game-chat-message.is-system .game-chat-message__avatar { display: none; }
+.game-chat-message.is-system .game-chat-message__body { background: rgba(244,211,107,.16); text-align: center; }
+.game-chat-message.is-system .game-chat-message__meta { justify-content: center; }
+@media (max-width: 700px) {
+  .game-phase-social { grid-template-columns: minmax(0, 1fr); }
+}
