@@ -12,6 +12,8 @@ import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 export interface ApplicationOptions {
   clientOrigin?: string;
+  hostReconnectGraceMs?: number;
+  playerReconnectGraceMs?: number;
 }
 
 export interface SkribblyApplication {
@@ -52,7 +54,14 @@ export function createApplicationServer(
     transports: ["websocket", "polling"],
   });
 
-  const runtime: RoomSocketRuntime = registerSocketHandlers(io);
+  const runtime: RoomSocketRuntime = registerSocketHandlers(io, {
+    ...(options.hostReconnectGraceMs === undefined
+      ? {}
+      : { hostReconnectGraceMs: options.hostReconnectGraceMs }),
+    ...(options.playerReconnectGraceMs === undefined
+      ? {}
+      : { playerReconnectGraceMs: options.playerReconnectGraceMs }),
+  });
   return {
     app,
     httpServer,

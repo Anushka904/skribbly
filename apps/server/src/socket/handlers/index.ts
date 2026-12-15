@@ -14,8 +14,6 @@ import { registerPingHandler } from "./pingHandler.js";
 type SkribblyServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type SkribblySocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
-const HOST_RECONNECT_GRACE_MS = 20_000;
-const PLAYER_RECONNECT_GRACE_MS = 60_000;
 
 function socketRoom(roomId: string): string {
   return "room:" + roomId;
@@ -52,7 +50,17 @@ export interface RoomSocketRuntime {
   dispose: () => void;
 }
 
-export function registerSocketHandlers(io: SkribblyServer): RoomSocketRuntime {
+export interface RoomSocketOptions {
+  hostReconnectGraceMs?: number;
+  playerReconnectGraceMs?: number;
+}
+
+export function registerSocketHandlers(
+  io: SkribblyServer,
+  options: RoomSocketOptions = {},
+): RoomSocketRuntime {
+  const hostReconnectGraceMs = options.hostReconnectGraceMs ?? 20_000;
+  const playerReconnectGraceMs = options.playerReconnectGraceMs ?? 60_000;
   const rooms = new RoomManager();
   const hostTransferTimers = new Map<string, NodeJS.Timeout>();
   const playerCleanupTimers = new Map<string, NodeJS.Timeout>();
@@ -296,7 +304,7 @@ export function registerSocketHandlers(io: SkribblyServer): RoomSocketRuntime {
             });
           }
         }
-      }, PLAYER_RECONNECT_GRACE_MS);
+      }, playerReconnectGraceMs);
       playerCleanupTimers.set(disconnected.playerId, cleanupTimer);
 
       if (disconnected.wasHost) {
@@ -315,7 +323,7 @@ export function registerSocketHandlers(io: SkribblyServer): RoomSocketRuntime {
           io.to(socketRoom(disconnected.roomId)).emit("room:host:changed", {
             ownerPlayerId: snapshot.ownerPlayerId,
           });
-        }, HOST_RECONNECT_GRACE_MS);
+        }, hostReconnectGraceMs);
         hostTransferTimers.set(disconnected.playerId, hostTimer);
       }
     });

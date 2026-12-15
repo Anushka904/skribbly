@@ -53,9 +53,16 @@ describe("three-client room synchronization", () => {
   let host: TestSocket;
   let guest: TestSocket;
   let thirdPlayer: TestSocket;
+  let hostSessionToken = "";
+  let hostPlayerId = "";
+  let guestPlayerId = "";
 
   beforeAll(async () => {
-    application = createApplicationServer({ clientOrigin: "http://localhost:5173" });
+    application = createApplicationServer({
+      clientOrigin: "http://localhost:5173",
+      hostReconnectGraceMs: 150,
+      playerReconnectGraceMs: 1_500,
+    });
     await new Promise<void>((resolve, reject) => {
       application.httpServer.once("error", reject);
       application.httpServer.listen(0, "127.0.0.1", resolve);
@@ -87,9 +94,11 @@ describe("three-client room synchronization", () => {
     });
 
     expect(created.ok).toBe(true);
-    if (!created.ok || !created.room || !created.sessionToken) {
+    if (!created.ok || !created.room || !created.sessionToken || !created.playerId) {
       throw new Error("Host room creation did not return a room and a session.");
     }
+    hostSessionToken = created.sessionToken;
+    hostPlayerId = created.playerId;
     const roomCode = created.room.roomCode;
     expect(roomCode).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
     expect(created.room.players).toHaveLength(1);
@@ -107,6 +116,7 @@ describe("three-client room synchronization", () => {
     if (!guestJoined.ok || !guestJoined.room || !guestJoined.playerId) {
       throw new Error("The second player could not join the room.");
     }
+    guestPlayerId = guestJoined.playerId;
     const hostSnapshotTwo = await hostAfterGuest;
     expect(hostSnapshotTwo.playerCount).toBe(2);
 
@@ -129,12 +139,12 @@ describe("three-client room synchronization", () => {
 
     const hostAfterReady = waitForSnapshot(
       host,
-      (snapshot) => snapshot.players.some((player) => player.playerId === guestJoined.playerId && player.ready),
+      (snapshot) => snapshot.players.some((player) => player.playerId === guestPlayerId && player.ready),
     );
     const readyResult = await guest.timeout(5_000).emitWithAck("room:ready:set", { ready: true });
     expect(readyResult.ok).toBe(true);
     const readySnapshot = await hostAfterReady;
-    expect(readySnapshot.players.find((player) => player.playerId === guestJoined.playerId)?.ready).toBe(true);
+    expect(readySnapshot.players.find((player) => player.playerId === guestPlayerId)?.ready).toBe(true);
 
     const thirdAfterSettings = waitForSnapshot(
       thirdPlayer,
@@ -190,24 +200,49 @@ describe("three-client room synchronization", () => {
     if (!alreadyJoined.ok) expect(alreadyJoined.error.code).toBe("ALREADY_IN_ROOM");
   });
 
-  it("transfers ownership only after the disconnected host is still absent", async () => {
-    const current = application.roomManager.getRoomSnapshotBySocket(host.id);
-    expect(current).not.toBeNull();
-    if (!current) return;
+  it("transfers host after a real socket disconnect and restores the same player by session token", async () => {
+    const beforeDisconnect = application.roomManager.getRoomSnapshotBySocket(host.id);
+    expect(beforeDisconnect?.ownerPlayerId).toBe(hostPlayerId);
 
-    const disconnect = application.roomManager.disconnectPlayer(host.id);
-    expect(disconnect?.wasHost).toBe(true);
+    const hostChanged = new Promise<{ ownerPlayerId: string }>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Host transfer event was not received.")), 3_000);
+      guest.once("room:host:changed", (payload) => {
+        clearTimeout(timeout);
+        resolve(payload);
+      });
+    });
 
-    const transferred = application.roomManager.transferHostIfDisconnected(
-      current.roomId,
-      current.ownerPlayerId,
-    );
-    expect(transferred?.ownerPlayerId).toBe(guestJoinedPlayerId(current, "DoodleGuest"));
+    host.disconnect();
+
+    const transferred = await hostChanged;
+    expect(transferred.ownerPlayerId).toBe(guestPlayerId);
+
+    const restored = createClient(url, {
+      auth: { sessionToken: hostSessionToken },
+      transports: ["websocket"],
+      reconnection: false,
+    }) as TestSocket;
+
+    const restoredSnapshot = new Promise<RoomSnapshot>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Reconnected host did not receive a room snapshot.")), 3_000);
+      restored.once("room:snapshot", (snapshot) => {
+        clearTimeout(timeout);
+        resolve(snapshot);
+      });
+    });
+    await new Promise<void>((resolve, reject) => {
+      restored.once("connect", resolve);
+      restored.once("connect_error", reject);
+    });
+
+    const snapshot = await restoredSnapshot;
+    expect(snapshot.ownerPlayerId).toBe(guestPlayerId);
+    const hostPlayer = snapshot.players.find((player) => player.playerId === hostPlayerId);
+    expect(hostPlayer?.nickname).toBe("DoodleHost");
+    expect(hostPlayer?.connectionStatus).toBe("connected");
+    expect(snapshot.playerCount).toBe(2);
+    expect(application.roomManager.getRoomSnapshotBySocket(restored.id)?.ownerPlayerId).toBe(guestPlayerId);
+
+    host = restored;
   });
 });
-
-function guestJoinedPlayerId(snapshot: RoomSnapshot, nickname: string): string {
-  const player = snapshot.players.find((entry) => entry.nickname === nickname);
-  if (!player) throw new Error("Expected player was not present.");
-  return player.playerId;
-}
