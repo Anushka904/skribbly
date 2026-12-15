@@ -412,10 +412,7 @@ test("phone and laptop drawing stay aligned in both directions across different 
     );
     await phone.getByLabel("Orange").tap();
     await drawWithTouchButtonFallback(phone, [[0.2, 0.72], [0.29, 0.64], [0.38, 0.76], [0.47, 0.67]]);
-    const orangeSequence = await expect.poll(async () => Number(
-      (await phone.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
-    ), { timeout: 15_000 }).toBeGreaterThan(sequenceBeforeOrange);
-    const orangeDiagnostics = await phone.getByTestId("drawing-canvas-area").evaluate((element) => ({
+    const orangeDiagnostics = () => phone.getByTestId("drawing-canvas-area").evaluate((element) => ({
       canDraw: element.getAttribute("data-can-draw"),
       inputEnabled: element.getAttribute("data-input-enabled"),
       inputActive: element.getAttribute("data-input-active"),
@@ -428,9 +425,17 @@ test("phone and laptop drawing stay aligned in both directions across different 
       pointsAck: element.getAttribute("data-last-stroke-points-ack"),
       endAck: element.getAttribute("data-last-stroke-end-ack"),
       error: element.getAttribute("data-last-drawing-error"),
-      sequence: element.querySelector("[data-testid='drawing-sequence']")?.textContent,
+      sequence: phoneSequenceText(element),
     }));
-    console.log("Orange touch drawing diagnostics", JSON.stringify({ orangeSequence, orangeDiagnostics }));
+    try {
+      await expect.poll(async () => Number(
+        (await phone.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
+      ), { timeout: 15_000 }).toBeGreaterThan(sequenceBeforeOrange);
+    } catch (error) {
+      console.log("Orange touch sequence did not advance", JSON.stringify(await orangeDiagnostics()));
+      throw error;
+    }
+    console.log("Orange touch drawing diagnostics", JSON.stringify(await orangeDiagnostics()));
     await Promise.all([laptop, phone].map(waitForSyncedBoard));
     const [laptopOrange, phoneOrange] = await Promise.all([
       normalizedInkBounds(laptop, "orange"),
