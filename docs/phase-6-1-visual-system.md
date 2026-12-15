@@ -26,14 +26,14 @@ Generated with Creative Claw's Nano Banana 3 image model using the four user-sup
 - `moonlit-landscape.jpg` — home hero scene.
 - `skribbly-mascot.jpg` — bunny mascot used in selected setup, lobby and game states.
 
-The files in `apps/web/public/assets/illustrations` are local JPEG inspection renditions returned by Creative Claw's image preview endpoint; they are not the full-resolution originals, and JPEG does not retain transparency. The original PNG generations remain saved in the connected Creative Claw library under the corresponding named assets. Replacing the local renditions with original PNG downloads is a follow-up asset handoff step.
+The files in `apps/web/public/assets/illustrations` are local JPEG inspection renditions returned by Creative Claw's image preview endpoint; they are not the original generated 1K PNG files, and JPEG does not retain transparency. The original PNG generations remain saved in the connected Creative Claw library under the corresponding named assets. Replacing the local renditions with original PNG downloads is a follow-up asset handoff step.
 
 ## Interface decisions
 
 - Home, lobby and game shells share the charcoal/olive atmospheric backdrop.
 - Warm paper surfaces remain reserved for forms, panels, chat and scoreboard content.
 - The drawing surface remains a clean, light paper canvas; no background illustration or decorative overlay is placed over the pointer input area.
-- The chalk-doodle sheet is retained as a local brand illustration for future cropping/reuse; key page accents use typography, CSS and the shared palette.
+- The chalk-doodle sheet is used as a low-opacity illustrated flourish behind the lobby intro and is also retained as a local sprite-sheet source for future cropping/reuse; key page accents use typography, CSS and the shared palette.
 - The redesign does not replace game state, Socket.IO events, drawing operations, answer-privacy behavior or server-authoritative scoring.
 
 ## Phase boundary
