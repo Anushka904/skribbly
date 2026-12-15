@@ -73,6 +73,7 @@ export default function HomePage({ initialRoomCode = "" }: HomePageProps) {
   };
 
   async function handleCreateRoom() {
+    if (submitting) return;
     setAppError(null);
     if (!nickname.trim()) {
       setAppError("Add a nickname before creating your room.");
