@@ -117,7 +117,7 @@ test("three independent browsers chat, receive private close feedback, guess, sc
     await expect(secondGuesserRow.locator(".game-leaderboard__score")).not.toHaveText("0");
 
     await sendChat(host, "GG! That was fun.");
-    await expect(guest.locator(".game-chat-panel__messages")).toContainText("GG! That was fun!");
+    await expect(guest.locator(".game-chat-panel__messages")).toContainText("GG! That was fun.");
 
     // The second turn is Hidden under Combination mode; no additional letters should appear.
     await expect(guest.getByTestId("current-drawer")).toHaveText("GuesserOne", { timeout: 20_000 });

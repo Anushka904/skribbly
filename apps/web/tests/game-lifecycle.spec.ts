@@ -52,7 +52,10 @@ test("three independent browsers complete two full rounds with private drawer wo
       await host.getByRole("button", { name: "Add word" }).click();
       await expect(hostWordList).toContainText(word);
     }
-    await host.getByLabel("Use only my custom words").check();
+    const customOnlyToggle = host.getByLabel("Use only my custom words");
+    await expect(customOnlyToggle).toBeEnabled();
+    await customOnlyToggle.click();
+    await expect(customOnlyToggle).toBeChecked({ timeout: 15_000 });
 
     await host.getByTestId("rounds-select").selectOption("2");
     await expect(guest.getByTestId("rounds-select")).toHaveValue("2");
@@ -131,7 +134,7 @@ test("three independent browsers complete two full rounds with private drawer wo
         await expect(page.locator("body")).not.toContainText(secretWord ?? "");
       }
 
-      for (const page of pages) {
+      await Promise.all(pages.map(async (page) => {
         await expect(page.getByTestId("game-stage")).toHaveAttribute("data-phase", "ROUND_RESULTS", {
           timeout: 15_000,
         });
@@ -140,7 +143,7 @@ test("three independent browsers complete two full rounds with private drawer wo
         for (const candidate of customWordBank) {
           await expect(page.locator("body")).not.toContainText(candidate);
         }
-      }
+      }));
     }
 
     for (const page of pages) {
