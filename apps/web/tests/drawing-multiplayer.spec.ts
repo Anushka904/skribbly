@@ -425,7 +425,7 @@ test("phone and laptop drawing stay aligned in both directions across different 
       pointsAck: element.getAttribute("data-last-stroke-points-ack"),
       endAck: element.getAttribute("data-last-stroke-end-ack"),
       error: element.getAttribute("data-last-drawing-error"),
-      sequence: phoneSequenceText(element),
+      sequence: element.parentElement?.querySelector("[data-testid='drawing-sequence']")?.textContent ?? null,
     }));
     try {
       await expect.poll(async () => Number(
