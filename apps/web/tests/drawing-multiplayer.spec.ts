@@ -411,6 +411,8 @@ test("phone and laptop drawing stay aligned in both directions across different 
       (await phone.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
     );
     await phone.getByLabel("Orange").tap();
+    await expect(phone.getByLabel("Orange")).toHaveAttribute("aria-pressed", "true");
+    await expect(phone.getByTestId("drawing-canvas-area")).toHaveAttribute("data-selected-color", "#F29A38");
     await drawWithTouchButtonFallback(phone, [[0.2, 0.72], [0.29, 0.64], [0.38, 0.76], [0.47, 0.67]]);
     const orangeDiagnostics = () => phone.getByTestId("drawing-canvas-area").evaluate((element) => ({
       canDraw: element.getAttribute("data-can-draw"),
