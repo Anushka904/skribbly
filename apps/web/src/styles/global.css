@@ -1540,3 +1540,43 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   object-fit: contain;
   background: #D3D0C3;
 }
+
+/* Loading and reconnect states belong to the same illustrated night world. */
+.room-loading, .game-loading {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 9px;
+  padding: 28px;
+  text-align: center;
+  color: var(--sk-ivory);
+  background-color: var(--sk-night);
+  background-image: linear-gradient(rgba(34,41,33,.86), rgba(34,41,33,.94)),
+    url("/assets/illustrations/spiral-night-background.jpg");
+  background-size: cover, min(78vw, 780px) auto;
+}
+.room-loading h1, .game-loading h1 {
+  margin: 7px 0 0;
+  color: var(--sk-ivory);
+  font: 600 clamp(26px, 4vw, 36px)/1.1 var(--font-display);
+  letter-spacing: -.035em;
+}
+.room-loading p, .game-loading p { color: rgba(242,235,221,.64); }
+.room-loading .connection-status, .game-loading .connection-status { margin-top: 12px; }
+.lobby-empty-state .game-state-mascot {
+  width: 112px;
+  margin: 0 auto 10px;
+}
+.game-phase-social {
+  border: 1px solid rgba(102,118,93,.18);
+  border-radius: 14px;
+  background: #E7EBDD;
+  color: #53644D;
+}
+.drawing-word-reveal {
+  border-color: rgba(102,118,93,.18);
+  border-radius: 12px;
+  background: #E5EBDD;
+  color: #40503B;
+}
