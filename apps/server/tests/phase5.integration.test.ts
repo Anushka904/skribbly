@@ -270,12 +270,20 @@ describe("Phase 5 chat, guessing, hints and scoring over real Socket.IO clients"
     const version = selected.snapshot.stateVersion;
     const gameId = selected.snapshot.gameId;
 
-    const preTurnChat = await host.timeout(3_000).emitWithAck("game:chat:send", {
+    const drawerChat = await host.timeout(3_000).emitWithAck("game:chat:send", {
       gameId,
       stateVersion: version,
       message: "  Hello   everyone!  ",
     });
-    expect(preTurnChat.ok && preTurnChat.kind).toBe("chat");
+    expect(drawerChat.ok).toBe(false);
+    if (!drawerChat.ok) expect(drawerChat.error.code).toBe("GAME_CHAT_DRAWER_RESTRICTED");
+
+    const guesserChat = await guest.timeout(3_000).emitWithAck("game:chat:send", {
+      gameId,
+      stateVersion: version,
+      message: "  Hello   everyone!  ",
+    });
+    expect(guesserChat.ok && guesserChat.kind).toBe("chat");
     expect(chatMessages.some((message) => message.text === "Hello everyone!")).toBe(true);
 
     const wrongGuess = await guest.timeout(3_000).emitWithAck("game:chat:send", {
@@ -297,7 +305,10 @@ describe("Phase 5 chat, guessing, hints and scoring over real Socket.IO clients"
       stateVersion: version,
       message: "My drawing is a " + secretWord + ".",
     });
-    expect(drawerAnswerPhrase.ok && drawerAnswerPhrase.kind).toBe("ignored");
+    expect(drawerAnswerPhrase.ok).toBe(false);
+    if (!drawerAnswerPhrase.ok) {
+      expect(drawerAnswerPhrase.error.code).toBe("GAME_CHAT_DRAWER_RESTRICTED");
+    }
 
     const closeFeedbackPromise = new Promise<GameGuessCloseEvent>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Close guess was not sent privately.")), 3_000);
