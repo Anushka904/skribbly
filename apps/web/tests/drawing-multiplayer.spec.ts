@@ -407,8 +407,30 @@ test("phone and laptop drawing stay aligned in both directions across different 
 
     // A few mobile browsers report button=-1 for touch contact. It must still
     // create a valid stroke, while desktop receives the same authoritative path.
+    const sequenceBeforeOrange = Number(
+      (await phone.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
+    );
     await phone.getByLabel("Orange").tap();
     await drawWithTouchButtonFallback(phone, [[0.2, 0.72], [0.29, 0.64], [0.38, 0.76], [0.47, 0.67]]);
+    const orangeSequence = await expect.poll(async () => Number(
+      (await phone.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
+    ), { timeout: 15_000 }).toBeGreaterThan(sequenceBeforeOrange);
+    const orangeDiagnostics = await phone.getByTestId("drawing-canvas-area").evaluate((element) => ({
+      canDraw: element.getAttribute("data-can-draw"),
+      inputEnabled: element.getAttribute("data-input-enabled"),
+      inputActive: element.getAttribute("data-input-active"),
+      historyReady: element.getAttribute("data-history-ready"),
+      syncStatus: element.getAttribute("data-sync-status"),
+      selectedColor: element.getAttribute("data-selected-color"),
+      lastPointerDown: element.getAttribute("data-last-pointer-down"),
+      pointerMoveCount: element.getAttribute("data-pointer-move-count"),
+      startAck: element.getAttribute("data-last-stroke-start-ack"),
+      pointsAck: element.getAttribute("data-last-stroke-points-ack"),
+      endAck: element.getAttribute("data-last-stroke-end-ack"),
+      error: element.getAttribute("data-last-drawing-error"),
+      sequence: element.querySelector("[data-testid='drawing-sequence']")?.textContent,
+    }));
+    console.log("Orange touch drawing diagnostics", JSON.stringify({ orangeSequence, orangeDiagnostics }));
     await Promise.all([laptop, phone].map(waitForSyncedBoard));
     const [laptopOrange, phoneOrange] = await Promise.all([
       normalizedInkBounds(laptop, "orange"),
