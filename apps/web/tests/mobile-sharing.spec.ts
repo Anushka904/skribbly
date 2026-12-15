@@ -115,8 +115,8 @@ test("share dialog provides direct platform options with the correct room invita
     const email = dialog.getByRole("link", { name: /Email/ });
     const instagram = dialog.getByRole("link", { name: /Instagram/ });
 
-    await expect(whatsapp).toHaveAttribute("href", new RegExp(encodeURIComponent(invitationUrl).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    await expect(telegram).toHaveAttribute("href", new RegExp(encodeURIComponent(invitationUrl).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    expect(await whatsapp.getAttribute("href")).toContain(encodeURIComponent(invitationUrl));
+    expect(await telegram.getAttribute("href")).toContain(encodeURIComponent(invitationUrl));
     await expect(email).toHaveAttribute("href", /^mailto:/);
     await expect(instagram).toHaveAttribute("href", "https://www.instagram.com/direct/inbox/");
     await expect(dialog.getByRole("button", { name: "Copy link" })).toBeVisible();
