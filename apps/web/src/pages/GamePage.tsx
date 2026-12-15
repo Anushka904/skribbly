@@ -4,6 +4,7 @@ import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
 import { DrawingCanvas } from "@/features/drawing/components/DrawingCanvas";
 import { GameChatPanel } from "@/features/chat/components/GameChatPanel";
 import { GameLeaderboard } from "@/features/chat/components/GameLeaderboard";
+import { AVATARS } from "@/types/avatar";
 import { chooseGameWord, leaveRoom } from "@/services/socket/socket";
 import { navigate } from "@/services/router";
 import { useGameStore } from "@/stores/gameStore";
@@ -195,11 +196,12 @@ export default function GamePage() {
               </div>
               <div className="drawing-player-list" data-testid="drawing-player-list">
                 {players.map((player) => {
+                  const avatar = AVATARS.find((entry) => entry.id === player.avatarId) ?? AVATARS[0];
                   const active = player.playerId === activeGame.drawerPlayerId;
                   const self = player.playerId === selfPlayerId;
                   return (
                     <div className={"drawing-player" + (active ? " is-drawer" : "")} key={player.playerId}>
-                      <span className="drawing-player__avatar">{player.nickname.slice(0, 1).toUpperCase()}</span>
+                      <span className="drawing-player__avatar" aria-label={avatar?.label ?? "Player avatar"}>{avatar?.emoji ?? "☺"}</span>
                       <span className="drawing-player__name">
                         <strong>{player.nickname}{self ? " (you)" : ""}</strong>
                         <small>{active ? "Has the pen" : player.connectionStatus === "connected" ? "In the room" : "Reconnecting"}</small>

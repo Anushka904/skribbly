@@ -913,3 +913,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 @media (max-width: 700px) {
   .game-phase-social { grid-template-columns: minmax(0, 1fr); }
 }
+
+.game-chat-message__avatar.avatar--butter, .game-leaderboard__avatar.avatar--butter { background: #fff3c9; }
+.game-chat-message__avatar.avatar--mint, .game-leaderboard__avatar.avatar--mint { background: #e4f1e4; }
+.game-chat-message__avatar.avatar--coral, .game-leaderboard__avatar.avatar--coral { background: #fce5df; }
+.game-chat-message__avatar.avatar--sky, .game-leaderboard__avatar.avatar--sky { background: #e2f2f8; }
+.game-chat-message__avatar.avatar--lilac, .game-leaderboard__avatar.avatar--lilac { background: #eee8f5; }
+.game-chat-message__avatar.avatar--paper, .game-leaderboard__avatar.avatar--paper { background: #f3eee4; }

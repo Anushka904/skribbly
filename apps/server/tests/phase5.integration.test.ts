@@ -325,20 +325,21 @@ describe("Phase 5 chat, guessing, hints and scoring over real Socket.IO clients"
     expect(hint.maskedWord).not.toContain(secretWord);
 
     const summaryPromise = waitForSummary(guest);
-    const guestCorrect = await guest.timeout(3_000).emitWithAck("game:chat:send", {
-      gameId,
-      stateVersion: version,
-      message: "  " + secretWord.toLocaleUpperCase("en") + "  ",
-    });
+    const [guestCorrect, thirdCorrect] = await Promise.all([
+      guest.timeout(3_000).emitWithAck("game:chat:send", {
+        gameId,
+        stateVersion: version,
+        message: "  " + secretWord.toLocaleUpperCase("en") + "  ",
+      }),
+      third.timeout(3_000).emitWithAck("game:chat:send", {
+        gameId,
+        stateVersion: version,
+        message: secretWord,
+      }),
+    ]);
     expect(guestCorrect.ok && guestCorrect.kind).toBe("correct");
     if (!guestCorrect.ok || guestCorrect.kind !== "correct") throw new Error("Correct guess was not accepted.");
     expect(guestCorrect.points).toBe(700);
-
-    const thirdCorrect = await third.timeout(3_000).emitWithAck("game:chat:send", {
-      gameId,
-      stateVersion: version,
-      message: secretWord,
-    });
     expect(thirdCorrect.ok && thirdCorrect.kind).toBe("correct");
     if (!thirdCorrect.ok || thirdCorrect.kind !== "correct") throw new Error("Second correct guess was not accepted.");
     expect(thirdCorrect.points).toBe(700);
@@ -395,22 +396,40 @@ describe("Phase 5 chat, guessing, hints and scoring over real Socket.IO clients"
     expect(guestSnapshotNext?.drawerPlayerId).toBe(joinedGuest.playerId);
     expect(guestSnapshotNext?.turnMode).toBe("hidden");
 
+    const secondWord = nextOptions.choices[0]!;
     const privateNextWord = waitForPrivateWord(guest);
     const drawingNext = await guest.timeout(3_000).emitWithAck("game:word:choose", {
       gameId,
-      word: nextOptions.choices[0]!,
+      word: secondWord,
       expectedStateVersion: guestSnapshotNext.stateVersion,
     });
     expect(drawingNext.ok).toBe(true);
+    if (!drawingNext.ok) throw new Error(drawingNext.error.message);
     await privateNextWord;
     const roundResultsChat = await guest.timeout(3_000).emitWithAck("game:chat:send", {
       gameId,
-      stateVersion: drawingNext.ok ? drawingNext.snapshot.stateVersion : guestSnapshotNext.stateVersion,
+      stateVersion: drawingNext.snapshot.stateVersion,
       message: "Great round, everyone!",
     });
     expect(roundResultsChat.ok && roundResultsChat.kind).toBe("chat");
+
     hints.length = 0;
-    scheduler.advanceBy(600);
+    const deadline = drawingNext.snapshot.phaseEndsAt;
+    if (deadline === null) throw new Error("The drawing deadline was not provided.");
+    const scoresBeforeDeadline = { ...drawingNext.snapshot.scores };
+    const timedOutSummaryPromise = waitForSummary(third);
+    scheduler.now = deadline;
+    const lateGuess = await third.timeout(3_000).emitWithAck("game:chat:send", {
+      gameId,
+      stateVersion: drawingNext.snapshot.stateVersion,
+      message: secondWord,
+    });
+    expect(lateGuess.ok && lateGuess.kind).toBe("ignored");
+    const timedOutSummary = await timedOutSummaryPromise;
+    expect(timedOutSummary.completionReason).toBe("time_expired");
+    expect(timedOutSummary.correctWord).toBe(secondWord);
+    expect(application.gameSessionManager.getPublicSnapshot(roomId)?.phase).toBe("ROUND_RESULTS");
+    expect(application.gameSessionManager.getPublicSnapshot(roomId)?.scores).toEqual(scoresBeforeDeadline);
     expect(hints).toEqual([]);
   });
 });

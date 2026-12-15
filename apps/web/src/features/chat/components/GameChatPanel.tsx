@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { AVATARS } from "@/types/avatar";
 import { sendGameChat, requestGameChatHistory } from "@/services/socket/socket";
 import { useGameStore } from "@/stores/gameStore";
 
@@ -79,12 +80,16 @@ export function GameChatPanel({ gameId, stateVersion, disabled }: GameChatPanelP
             <strong>Break the ice!</strong>
             <small>Say hello, or take a guess when the drawing starts.</small>
           </div>
-        ) : messages.map((message) => (
+        ) : messages.map((message) => {
+          const avatar = AVATARS.find((entry) => entry.id === message.avatarId) ?? AVATARS[0];
+          return (
           <article
             className={"game-chat-message" + (message.kind === "correct_guess" ? " is-correct" : "") + (message.kind === "system" ? " is-system" : "")}
             key={message.messageId}
           >
-            <span className="game-chat-message__avatar" aria-hidden="true">{message.nickname.slice(0, 1).toUpperCase()}</span>
+            <span className={"game-chat-message__avatar " + (avatar?.background ?? "avatar--paper")} aria-hidden="true">
+              {message.kind === "system" ? "✳" : avatar?.emoji ?? "☺"}
+            </span>
             <div className="game-chat-message__body">
               <div className="game-chat-message__meta">
                 <strong>{message.kind === "correct_guess" ? "✦ " : ""}{message.nickname}</strong>
@@ -98,7 +103,8 @@ export function GameChatPanel({ gameId, stateVersion, disabled }: GameChatPanelP
                 : null}
             </div>
           </article>
-        ))}
+          );
+        })}
       </div>
       {feedback ? (
         <div className="game-chat-feedback" role="status">

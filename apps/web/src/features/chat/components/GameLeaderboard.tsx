@@ -1,4 +1,5 @@
 import type { RoomPlayer } from "@skribbly/contracts";
+import { AVATARS } from "@/types/avatar";
 import { useGameStore } from "@/stores/gameStore";
 
 interface GameLeaderboardProps {
@@ -39,6 +40,7 @@ export function GameLeaderboard({ players, drawerPlayerId }: GameLeaderboardProp
       </header>
       <ol className="game-leaderboard__list">
         {entries.map((entry, index) => {
+          const avatar = AVATARS.find((item) => item.id === entry.avatarId) ?? AVATARS[0];
           const currentRank = liveEntries.length > 0 ? entry.rank : (() => {
             if (lastScore !== entry.score) rank = index + 1;
             lastScore = entry.score;
@@ -47,7 +49,9 @@ export function GameLeaderboard({ players, drawerPlayerId }: GameLeaderboardProp
           return (
             <li key={entry.playerId} className={"game-leaderboard__entry" + (entry.guessedCorrectly ? " has-guessed" : "") + (entry.isDrawer ? " is-drawer" : "")}>
               <span className="game-leaderboard__rank">{currentRank}</span>
-              <span className="game-leaderboard__avatar" aria-hidden="true">{entry.nickname.slice(0, 1).toUpperCase()}</span>
+              <span className={"game-leaderboard__avatar " + (avatar?.background ?? "avatar--paper")} aria-hidden="true">
+                {avatar?.emoji ?? "☺"}
+              </span>
               <span className="game-leaderboard__name">
                 <strong>{entry.nickname}</strong>
                 <small>{entry.isDrawer ? "Drawing" : entry.guessedCorrectly ? "Guessed it ✓" : "Guessing"}</small>
