@@ -1456,7 +1456,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 /* -------------------------------------------------------------------------- */
 /* Phase 6.1 — cozy illustrated midnight sketchbook                           */
 /* -------------------------------------------------------------------------- */
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700;800&display=swap");
 
 :root {
   --color-paper: #F2EBDD;
@@ -2025,4 +2024,25 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .drawing-toolbar__divider { display: none; }
   .game-chat-panel, .game-leaderboard, .drawing-player-panel { min-width: 0; }
   .game-state-mascot { width: 126px; }
+}
+
+/* Doodle sprite sheet as a quiet, hand-drawn flourish in the lobby intro. */
+.lobby-intro { position: relative; isolation: isolate; }
+.lobby-intro::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: 122px;
+  bottom: -36px;
+  width: 190px;
+  height: 105px;
+  pointer-events: none;
+  background: url("/assets/illustrations/chalk-doodle-stickers.jpg") center / cover no-repeat;
+  border-radius: 16px;
+  opacity: .16;
+  mix-blend-mode: screen;
+}
+.setup-card__sticker img, .lobby-intro__doodle img {
+  object-fit: contain;
+  background: #D3D0C3;
 }
