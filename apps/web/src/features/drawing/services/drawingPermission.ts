@@ -3,9 +3,10 @@ import type { GameSnapshot } from "@skribbly/contracts";
 export function canPlayerDraw(
   isDrawer: boolean,
   phase: GameSnapshot["phase"],
-  secondsRemaining: number | null,
+  _secondsRemaining: number | null,
 ): boolean {
-  // The private word is presentation data, not drawing authorization.
-  // The server remains authoritative and verifies the drawer and DRAWING phase.
-  return isDrawer && phase === "DRAWING" && secondsRemaining !== 0;
+  // The client clock is only a display hint. It can drift or reach zero before
+  // the authoritative game snapshot changes, so it must not disable input.
+  // The server validates DRAWING phase, drawer identity and the real deadline.
+  return isDrawer && phase === "DRAWING";
 }
