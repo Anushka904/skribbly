@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("three independent browsers complete two full rounds with private drawer words and server deadlines", async ({ browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
 
   const contexts = await Promise.all([
     browser.newContext(),

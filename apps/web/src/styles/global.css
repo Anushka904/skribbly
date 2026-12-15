@@ -541,3 +541,288 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .game-word-options .button { width: 100%; }
   .game-footer { align-items: flex-start; flex-direction: column; }
 }
+
+
+/* Phase 4.2 — live drawing surface */
+.game-stage--drawing {
+  display: block;
+  width: min(1440px, 100%);
+  min-height: 0;
+  padding: clamp(12px, 2.2vw, 28px);
+  place-items: stretch;
+}
+.drawing-game-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 228px;
+  align-items: start;
+  gap: clamp(14px, 2vw, 26px);
+  width: 100%;
+}
+.drawing-game-main { min-width: 0; }
+.drawing-word-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0 0 13px;
+  padding: 11px 14px;
+  border: 1.5px dashed rgba(52,51,47,.2);
+  border-radius: 15px;
+  background: rgba(244,211,107,.12);
+}
+.drawing-word-panel > div { display: flex; flex-direction: column; gap: 4px; }
+.drawing-word-panel .section-kicker { font-size: 8px; }
+.drawing-word-panel strong {
+  color: var(--color-ink);
+  font: 600 clamp(17px, 2vw, 23px)/1.2 var(--font-display);
+  letter-spacing: .025em;
+}
+.drawing-role-pill {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  border: 1px solid rgba(52,51,47,.14);
+  border-radius: 999px;
+  background: rgba(255,255,255,.72);
+  color: #777168;
+  font-size: 9px;
+  font-weight: 800;
+}
+.drawing-role-pill.is-drawer { background: rgba(154,205,175,.3); color: #4d765b; }
+.drawing-play-area { width: 100%; }
+.drawing-board-topline, .drawing-board-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+  color: #8f897e;
+  font-size: 9px;
+  font-weight: 750;
+}
+.drawing-board-label { color: #6f695f; letter-spacing: .12em; }
+.drawing-board-label span { margin-right: 5px; color: #d3a946; }
+.drawing-sync-status { display: inline-flex; align-items: center; gap: 6px; color: #888276; }
+.drawing-sync-status > span { width: 7px; height: 7px; border-radius: 50%; background: #b4ab9c; }
+.drawing-sync-status.is-synced > span { background: #70ad81; }
+.drawing-sync-status.is-syncing > span, .drawing-sync-status.is-recovering > span { background: #d2a648; }
+.drawing-sync-status.is-error > span { background: #d76f63; }
+.drawing-board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  max-height: min(62vh, 680px);
+  overflow: hidden;
+  border: 2px solid var(--color-ink);
+  border-radius: 17px;
+  background-color: #fffefa;
+  background-image: radial-gradient(rgba(52,51,47,.075) .65px, transparent .65px);
+  background-size: 12px 12px;
+  box-shadow: 4px 5px 0 rgba(52,51,47,.14);
+  isolation: isolate;
+}
+.drawing-board__ink, .drawing-board__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.drawing-board__ink { z-index: 0; pointer-events: none; }
+.drawing-board__input {
+  z-index: 1;
+  display: block;
+  touch-action: none;
+  outline-offset: -4px;
+}
+.drawing-board.is-drawable .drawing-board__input { cursor: crosshair; }
+.drawing-board__input.is-eraser { cursor: cell; }
+.drawing-board__view-only {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: 11px;
+  padding: 6px 9px;
+  border: 1px solid rgba(52,51,47,.12);
+  border-radius: 999px;
+  background: rgba(250,247,239,.88);
+  color: #817a6e;
+  font-size: 8px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.drawing-board__view-only span { margin-right: 4px; }
+.drawing-board-caption { min-height: 31px; font-weight: 600; }
+.drawing-board-caption span:last-child { font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+.drawing-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 8px;
+  padding: 10px 11px;
+  border: 1.5px solid rgba(52,51,47,.17);
+  border-radius: 15px;
+  background: #fffefa;
+  box-shadow: 2px 3px 0 rgba(52,51,47,.08);
+}
+.drawing-toolbar button { font: inherit; }
+.drawing-toolbar__tools, .drawing-history-tools, .drawing-brush-sizes, .drawing-colors {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.drawing-toolbar__divider { width: 1px; height: 28px; background: rgba(52,51,47,.13); }
+.drawing-tool-button, .drawing-history-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #625d54;
+  cursor: pointer;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  transition: background .15s ease, transform .15s ease, border-color .15s ease;
+}
+.drawing-tool-button > span:first-child { font-size: 18px; line-height: 1; }
+.drawing-tool-button:hover:not(:disabled), .drawing-history-tools button:hover:not(:disabled) { background: rgba(244,211,107,.22); }
+.drawing-tool-button:active:not(:disabled), .drawing-history-tools button:active:not(:disabled) { transform: translateY(1px); }
+.drawing-tool-button.is-active { border-color: rgba(52,51,47,.2); background: var(--color-butter); color: var(--color-ink); box-shadow: 2px 2px 0 rgba(52,51,47,.16); }
+.drawing-toolbar button:disabled { opacity: .38; cursor: not-allowed; }
+.drawing-color-swatch {
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  border: 1.5px solid rgba(52,51,47,.25);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.drawing-color-swatch.is-selected { outline: 2px solid var(--color-ink); outline-offset: 2px; transform: scale(1.04); }
+.drawing-custom-color {
+  position: relative;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  overflow: hidden;
+  border: 1.5px dashed rgba(52,51,47,.35);
+  border-radius: 50%;
+  color: #777168;
+  cursor: pointer;
+  font-size: 16px;
+}
+.drawing-custom-color input { position: absolute; inset: -5px; width: 32px; height: 32px; opacity: 0; cursor: pointer; }
+.drawing-custom-color.is-disabled { opacity: .35; cursor: not-allowed; }
+.drawing-size-button {
+  display: grid;
+  width: 27px;
+  height: 29px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.drawing-size-button.is-selected { border-color: rgba(52,51,47,.2); background: rgba(121,196,229,.22); }
+.drawing-size-button span { display: block; border-radius: 50%; background: var(--color-ink); }
+.drawing-history-tools { margin-left: auto; }
+.drawing-history-tools button { border: 1px solid rgba(52,51,47,.13); background: #faf7ef; font-size: 13px !important; }
+.drawing-history-tools button span { font-size: 9px; }
+.drawing-toolbar__error { flex-basis: 100%; margin: 0; color: #ad5147; font-size: 10px; }
+.drawing-guessing-note {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px dashed rgba(52,51,47,.18);
+  border-radius: 12px;
+  background: rgba(121,196,229,.12);
+  color: #647783;
+  font-size: 10px;
+  font-weight: 650;
+}
+.drawing-guessing-note span { margin-right: 7px; }
+.drawing-player-panel {
+  min-width: 0;
+  padding: 12px;
+  border: 1.5px solid rgba(52,51,47,.15);
+  border-radius: 17px;
+  background: rgba(250,247,239,.8);
+}
+.drawing-player-panel__heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
+.drawing-player-panel__heading .section-kicker { font-size: 8px; }
+.drawing-player-panel__heading strong { color: #8d8679; font-size: 8px; }
+.drawing-player-list { display: flex; flex-direction: column; gap: 7px; }
+.drawing-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 7px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: rgba(255,255,255,.58);
+}
+.drawing-player.is-drawer { border-color: rgba(52,51,47,.18); background: rgba(244,211,107,.28); }
+.drawing-player__avatar {
+  display: grid;
+  flex: 0 0 auto;
+  width: 29px;
+  height: 29px;
+  place-items: center;
+  border: 1.5px solid rgba(52,51,47,.55);
+  border-radius: 11px;
+  background: var(--color-sky);
+  font: 600 13px var(--font-display);
+}
+.drawing-player:nth-child(3n + 2) .drawing-player__avatar { background: var(--color-coral); }
+.drawing-player:nth-child(3n + 3) .drawing-player__avatar { background: var(--color-mint); }
+.drawing-player__name { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.drawing-player__name strong { overflow: hidden; color: var(--color-ink); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.drawing-player__name small { color: #918a7e; font-size: 7px; }
+.drawing-player__pen { color: #90713a; font-size: 16px; }
+.drawing-player-panel__tip {
+  margin-top: 12px;
+  padding: 9px;
+  border-top: 1px dashed rgba(52,51,47,.15);
+  color: #817a6e;
+  font-size: 8px;
+  line-height: 1.55;
+}
+.drawing-player-panel__tip span { margin-right: 5px; color: #d0a64e; }
+@media (max-width: 900px) {
+  .drawing-game-layout { grid-template-columns: minmax(0, 1fr) 190px; }
+  .drawing-toolbar { gap: 7px; }
+  .drawing-toolbar__divider { height: 23px; }
+  .drawing-color-swatch { width: 17px; height: 17px; }
+}
+@media (max-width: 700px) {
+  .game-stage--drawing { padding: 11px; }
+  .drawing-game-layout { grid-template-columns: minmax(0, 1fr); }
+  .drawing-board { aspect-ratio: 5 / 4; max-height: none; }
+  .drawing-player-panel { padding: 9px; }
+  .drawing-player-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .drawing-player { padding: 6px; }
+  .drawing-player-panel__tip { display: none; }
+  .drawing-toolbar { gap: 7px; padding: 9px; }
+  .drawing-toolbar__divider { display: none; }
+  .drawing-colors { flex: 1 1 100%; flex-wrap: wrap; }
+  .drawing-history-tools { margin-left: auto; }
+}
+@media (max-width: 430px) {
+  .game-header { min-height: 68px; }
+  .game-header__meta { gap: 6px; }
+  .game-round-pill { display: none; }
+  .drawing-word-panel { align-items: flex-start; flex-direction: column; gap: 7px; }
+  .drawing-board { aspect-ratio: 1 / 1; }
+  .drawing-player-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .drawing-tool-button { min-width: 65px; }
+  .drawing-toolbar { border-radius: 12px; }
+  .drawing-history-tools button { min-height: 32px; padding: 0 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawing-tool-button, .drawing-history-tools button { transition: none; }
+  .drawing-tool-button:active:not(:disabled), .drawing-history-tools button:active:not(:disabled) { transform: none; }
+}

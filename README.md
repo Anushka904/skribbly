@@ -123,7 +123,7 @@ Open http://localhost:5173. The API health endpoint is http://localhost:3001/hea
 8. When drawing time expires, the server ends the drawing phase, enters round results, and advances to the next turn. The selected word remains private in this phase.
 9. The first drawer rotates by one position each new round. The game ends after every eligible turn in all configured rounds.
 
-The game page remains a functional lifecycle shell. Phase 4.1 implements the authoritative drawing protocol and backend history, but the interactive canvas and toolbar are Phase 4.2. Chat, guessing, hints and scores remain later work; there are no fake drawing controls.
+The game page now hosts the Phase 4.2 interactive drawing board. The current drawer gets a private word, pointer-driven brush/eraser input and toolbar; other players receive the accepted drawing over the same socket. The frontend uses normalized vector strokes, ordered acknowledgements, replayable snapshots and a high-DPI two-layer canvas. Chat, guessing, hints and scoring remain later work.
 
 ## Game state and privacy
 
@@ -145,7 +145,7 @@ The server maintains one drawing session per active game turn. The current drawe
 
 Undo removes the most recent completed visible stroke. Clear removes all visible strokes and creates a non-undoable history barrier. Incomplete strokes are discarded on drawer disconnect or turn end. Reconnecting members receive a per-turn history snapshot with visible strokes, ordered operations and a sequence boundary.
 
-See [docs/drawing-protocol.md](docs/drawing-protocol.md) for the protocol, limits, replay model and reconnection ordering. The React canvas and toolbar are deliberately deferred to Phase 4.2.
+See [docs/drawing-protocol.md](docs/drawing-protocol.md) for the protocol, limits, replay model and reconnection ordering. The Phase 4.2 browser implementation lives in `apps/web/src/features/drawing` and includes a small Zustand store, pointer input hook, serialized request queue, canvas renderer, accessible tool controls and history recovery. The React canvas and toolbar are deliberately deferred to Phase 4.2.
 
 ## Quality checks
 

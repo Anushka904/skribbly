@@ -80,4 +80,4 @@ A drawer disconnect immediately cancels their incomplete active stroke. If the g
 
 All drawing requests use the shared DrawingActionResult union. Invalid schemas are rejected as DRAWING_INVALID_PAYLOAD; server authorization and state failures use a specific DrawingErrorCode. The requester receives drawing:error plus the acknowledgement failure. No invalid operation is broadcast.
 
-The browser canvas, pointer handlers, toolbar, color picker and client-side replay/rendering UI are intentionally Phase 4.2 work.
+Phase 4.2 consumes this protocol in the browser. The frontend serializes stroke start, point batches and stroke end through the existing socket, applies server acknowledgement sequences locally, and buffers peer events until contiguous. Any sequence gap causes a fresh history snapshot request. Optimistic preview data is kept separate from accepted server history.

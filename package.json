@@ -13,7 +13,7 @@
     "build": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/server build && pnpm --filter @skribbly/web build",
     "typecheck": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/contracts typecheck && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/game-engine typecheck && pnpm --filter @skribbly/server typecheck && pnpm --filter @skribbly/web typecheck && tsc --noEmit -p tsconfig.e2e.json",
     "lint": "eslint .",
-    "test": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/contracts test && pnpm --filter @skribbly/game-engine test && pnpm --filter @skribbly/server test",
+    "test": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/contracts test && pnpm --filter @skribbly/game-engine test && pnpm --filter @skribbly/server test && pnpm --filter @skribbly/web test",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

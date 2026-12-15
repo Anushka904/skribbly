@@ -1,0 +1,172 @@
+import { expect, test } from "@playwright/test";
+
+async function drawWithMouse(page: import("@playwright/test").Page, points: Array<[number, number]>) {
+  const canvas = page.getByTestId("drawing-canvas");
+  const bounds = await canvas.boundingBox();
+  if (!bounds) throw new Error("Drawing canvas is not visible.");
+  await page.mouse.move(bounds.x + points[0]![0] * bounds.width, bounds.y + points[0]![1] * bounds.height);
+  await page.mouse.down();
+  for (const [x, y] of points.slice(1)) {
+    await page.mouse.move(bounds.x + x * bounds.width, bounds.y + y * bounds.height, { steps: 2 });
+  }
+  await page.mouse.up();
+}
+
+async function drawWithTouch(page: import("@playwright/test").Page) {
+  const canvas = page.getByTestId("drawing-canvas");
+  const bounds = await canvas.boundingBox();
+  if (!bounds) throw new Error("Touch drawing canvas is not visible.");
+  const client = await page.context().newCDPSession(page);
+  const x = bounds.x + bounds.width * 0.25;
+  const y = bounds.y + bounds.height * 0.55;
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y, id: 1, force: 0.7 }],
+  });
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: x + 45, y: y - 18, id: 1, force: 0.65 }],
+  });
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: x + 95, y: y + 12, id: 1, force: 0.8 }],
+  });
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await client.detach();
+}
+
+async function waitForSyncedBoard(page: import("@playwright/test").Page) {
+  await expect(page.locator(".drawing-sync-status")).toHaveText("In sync", { timeout: 15_000 });
+}
+
+test("three independent browser sessions draw, erase, undo, clear and recover the authoritative board", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const contexts = await Promise.all([
+    browser.newContext({ viewport: { width: 1280, height: 900 } }),
+    browser.newContext({ viewport: { width: 1280, height: 900 }, hasTouch: true }),
+    browser.newContext({ viewport: { width: 1280, height: 900 } }),
+  ]);
+  const pages = await Promise.all(contexts.map(async (context) => context.newPage()));
+  const host = pages[0]!;
+  const guest = pages[1]!;
+  const invitee = pages[2]!;
+
+  try {
+    await Promise.all([host.goto("/"), guest.goto("/")]);
+    await Promise.all([host, guest].map((page) =>
+      expect(page.locator(".connection-status--connected")).toBeVisible({ timeout: 20_000 }),
+    ));
+
+    await host.getByLabel("Your nickname").fill("DrawHost");
+    await guest.getByLabel("Your nickname").fill("TouchDrawer");
+    await host.getByRole("button", { name: /Create a room/ }).click();
+    const roomCode = (await host.getByTestId("room-code").textContent())?.trim();
+    expect(roomCode).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+
+    await guest.getByRole("button", { name: "Join with a code" }).click();
+    await guest.getByLabel("Room code").fill(roomCode ?? "");
+    await guest.getByRole("dialog").getByRole("button", { name: "Join room" }).click();
+    await expect(guest).toHaveURL("/room/" + roomCode);
+
+    await invitee.goto("/room/" + roomCode);
+    await expect(invitee.locator(".connection-status--connected")).toBeVisible({ timeout: 20_000 });
+    await invitee.getByLabel("Your nickname").fill("BoardWatcher");
+    await invitee.getByRole("button", { name: "Join with a code" }).click();
+    await invitee.getByRole("dialog").getByRole("button", { name: "Join room" }).click();
+
+    for (const page of [host, guest, invitee]) {
+      await expect(page.getByTestId("player-list")).toContainText("DrawHost");
+      await expect(page.getByTestId("player-list")).toContainText("TouchDrawer");
+      await expect(page.getByTestId("player-list")).toContainText("BoardWatcher");
+      await page.getByRole("button", { name: "I'm ready!" }).click();
+    }
+
+    await expect(host.getByTestId("start-game")).toBeEnabled();
+    await host.getByTestId("start-game").click();
+    await expect(host.getByTestId("word-options")).toBeVisible({ timeout: 15_000 });
+    await expect(guest.getByTestId("word-options")).toHaveCount(0);
+    await expect(invitee.getByTestId("word-options")).toHaveCount(0);
+    await host.getByTestId("word-options").getByRole("button").first().click();
+
+    for (const page of [host, guest, invitee]) {
+      await expect(page.getByTestId("game-stage")).toHaveAttribute("data-phase", "DRAWING");
+      await expect(page.getByTestId("drawing-canvas")).toBeVisible();
+      await waitForSyncedBoard(page);
+    }
+    await host.setViewportSize({ width: 390, height: 844 });
+    expect(await host.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(host.getByTestId("drawing-canvas")).toBeVisible();
+    await expect(host.getByTestId("private-word")).toBeVisible();
+    await expect(guest.getByTestId("masked-word")).toBeVisible();
+    await expect(guest.getByLabel("Brush")).toHaveCount(0);
+    await expect(invitee.getByLabel("Clear canvas")).toHaveCount(0);
+
+    await host.getByLabel("Red").click();
+    await host.getByLabel("Large brush size").click();
+    await drawWithMouse(host, [[0.12, 0.25], [0.22, 0.33], [0.32, 0.24], [0.42, 0.36]]);
+    await host.getByLabel("Custom color").evaluate((element: HTMLInputElement) => {
+      element.value = "#287C9E";
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await host.getByLabel("Medium brush size").click();
+    await drawWithMouse(host, [[0.18, 0.65], [0.3, 0.58], [0.44, 0.7]]);
+
+    await host.getByLabel("Eraser").click();
+    await drawWithMouse(host, [[0.12, 0.25], [0.22, 0.33], [0.32, 0.24]]);
+    await host.getByLabel("Undo").click();
+    await expect(host.locator("[data-testid='drawing-sequence']")).not.toHaveText("SYNC #0");
+    await host.getByLabel("Clear canvas").click();
+    await drawWithMouse(host, [[0.55, 0.4], [0.64, 0.5], [0.74, 0.39], [0.83, 0.56]]);
+
+    for (const page of [host, guest, invitee]) await waitForSyncedBoard(page);
+    await host.setViewportSize({ width: 844, height: 390 });
+    expect(await host.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await host.setViewportSize({ width: 1280, height: 900 });
+    const firstSequence = await host.getByTestId("drawing-sequence").textContent();
+    await expect(guest.getByTestId("drawing-sequence")).toHaveText(firstSequence ?? "");
+    await expect(invitee.getByTestId("drawing-sequence")).toHaveText(firstSequence ?? "");
+
+    await invitee.reload();
+    await expect(invitee.getByTestId("game-stage")).toHaveAttribute("data-phase", "DRAWING", { timeout: 20_000 });
+    await expect(invitee.getByTestId("drawing-canvas")).toBeVisible();
+    await waitForSyncedBoard(invitee);
+    await expect(invitee.getByTestId("drawing-sequence")).toHaveText(firstSequence ?? "");
+
+    await Promise.all([host, guest, invitee].map((page) =>
+      page.evaluate(() => new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      )),
+    ));
+    const imageData = await Promise.all([host, guest, invitee].map((page) =>
+      page.locator(".drawing-board__ink").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()),
+    ));
+    expect(imageData[0]).toBe(imageData[1]);
+    expect(imageData[1]).toBe(imageData[2]);
+
+    await host.setViewportSize({ width: 900, height: 760 });
+    await expect(host.getByTestId("drawing-canvas")).toBeVisible();
+    await expect(host.getByTestId("drawing-sequence")).toHaveText(firstSequence ?? "");
+
+    // The following turn belongs to the second player. Exercise genuine touch
+    // pointer events there, and verify the previous drawer has no controls.
+    await expect(guest.getByTestId("game-stage")).toHaveAttribute("data-phase", "DRAWING", { timeout: 20_000 });
+    await expect(guest.getByTestId("current-drawer")).toHaveText("TouchDrawer");
+    await expect(guest.getByLabel("Brush")).toBeVisible();
+    await expect(host.getByLabel("Brush")).toHaveCount(0);
+    await guest.setViewportSize({ width: 390, height: 844 });
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(guest.getByTestId("drawing-canvas")).toBeVisible();
+    const previousSequence = await guest.getByTestId("drawing-sequence").textContent();
+    await drawWithTouch(guest);
+    await expect(guest.getByTestId("drawing-sequence")).not.toHaveText(previousSequence ?? "");
+    await expect(host.getByTestId("drawing-sequence")).toHaveText(await guest.getByTestId("drawing-sequence").textContent() ?? "");
+    await expect(invitee.getByTestId("drawing-sequence")).toHaveText(await guest.getByTestId("drawing-sequence").textContent() ?? "");
+    await expect(host.getByTestId("drawing-canvas")).toHaveAttribute("aria-disabled", "true");
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
+  }
+});
