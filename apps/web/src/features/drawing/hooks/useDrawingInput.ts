@@ -243,6 +243,9 @@ export function useDrawingInput({
         event.button,
       ].join(":"));
       target.setAttribute("data-last-drawing-error", "");
+      target.setAttribute("data-last-stroke-start-ack", "");
+      target.setAttribute("data-last-stroke-points-ack", "");
+      target.setAttribute("data-last-stroke-end-ack", "");
     }
     const point = pointFromEvent(event);
     const active: ActiveInput = {
