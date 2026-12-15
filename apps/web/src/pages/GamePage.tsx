@@ -232,7 +232,7 @@ export default function GamePage() {
             <p>{
               roundSummary?.completionReason === "everyone_guessed" ? "Everyone guessed correctly!"
                 : roundSummary?.completionReason === "drawer_disconnected" ? "The drawer disconnected, so this turn ended."
-                  : roundSummary?.completionReason === "player_removed" ? "The player count changed, so the game ended."
+                  : roundSummary?.completionReason === "player_removed" ? "The drawer left, so this turn ended."
                     : roundSummary?.completionReason === "skipped" ? "This turn was skipped."
                       : "Time is up—nice drawing!"
             }</p>

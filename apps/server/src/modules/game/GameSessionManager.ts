@@ -641,7 +641,7 @@ export class GameSessionManager {
           wordChoices: [],
         };
         this.broadcastState(roomId, active, "round-ended");
-        this.emitRoundSummary(roomId, active, previousDrawerId, previousSecretWord, "drawer_disconnected");
+        this.emitRoundSummary(roomId, active, previousDrawerId, previousSecretWord, "player_removed");
       }
       this.finishSession(roomId, active);
       return;
@@ -660,7 +660,7 @@ export class GameSessionManager {
         },
       };
       this.broadcastState(roomId, active, "round-ended");
-      if (wasDrawing) this.emitRoundSummary(roomId, active, previousDrawerId, previousSecretWord, "drawer_disconnected");
+      if (wasDrawing) this.emitRoundSummary(roomId, active, previousDrawerId, previousSecretWord, "player_removed");
       this.emitLeaderboard(roomId, active);
       this.schedulePhaseDeadline(roomId, active);
     } else {
