@@ -646,6 +646,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 10;
+  touch-action: none;
   max-height: min(62vh, 680px);
   overflow: hidden;
   border: 2px solid var(--color-ink);
@@ -673,6 +674,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .drawing-board__input.is-eraser { cursor: cell; }
 .drawing-board__view-only {
   position: absolute;
+  pointer-events: none;
   z-index: 2;
   right: 12px;
   bottom: 11px;
@@ -688,6 +690,37 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .drawing-board__view-only span { margin-right: 4px; }
 .drawing-board-caption { min-height: 31px; font-weight: 600; }
 .drawing-board-caption span:last-child { font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+.drawing-sync-recovery {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 7px;
+  padding: 8px 10px;
+  border: 1px solid rgba(209,103,89,.24);
+  border-radius: 10px;
+  background: rgba(241,132,115,.09);
+  color: #a74d42;
+  font-size: 10px;
+  line-height: 1.45;
+}
+.drawing-sync-recovery button {
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid rgba(52,51,47,.2);
+  border-radius: 9px;
+  background: #fffefa;
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+.drawing-sync-recovery button:focus-visible {
+  outline: 3px solid rgba(121,196,229,.9);
+  outline-offset: 2px;
+}
+
 .drawing-toolbar {
   display: flex;
   align-items: center;
