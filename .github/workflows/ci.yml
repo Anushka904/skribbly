@@ -39,7 +39,11 @@ jobs:
         run: pnpm lint
       - name: Type-check
         run: pnpm typecheck
-      - name: Test
+      - name: Unit and integration tests
         run: pnpm test
-      - name: Build
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Browser end-to-end tests
+        run: pnpm test:e2e
+      - name: Production build
         run: pnpm build

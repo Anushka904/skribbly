@@ -4,7 +4,7 @@ Skribbly is a real-time multiplayer drawing and guessing game inspired by the pl
 
 ## Phase 1 foundation
 
-This phase establishes the pnpm monorepo, strict TypeScript applications, shared contracts, a framework-independent game-engine package scaffold, an Express and Socket.IO server, the centralized browser socket service, a persisted Zustand application store, and the initial home screen.
+This phase establishes the pnpm monorepo, strict TypeScript applications, shared contracts, a framework-independent game-engine package scaffold, an Express and Socket.IO server, the centralized browser socket service, a persisted Zustand application store, the initial home screen, and a Chromium browser smoke test.
 
 The initial home screen lets a guest choose a nickname, avatar, and language. It deliberately does not show room or start-game controls before those features exist.
 
@@ -13,7 +13,8 @@ The initial home screen lets a guest choose a nickname, avatar, and language. It
 - React, TypeScript, Vite, Tailwind CSS v4, Motion, and Zustand
 - Node.js, Express 5, Socket.IO, and Zod
 - pnpm workspaces
-- Vitest for contract and Socket.IO integration tests
+- Vitest for unit and HTTP/Socket.IO integration tests
+- Playwright for real-browser end-to-end smoke testing
 
 Redis, PostgreSQL, Prisma, accounts, rooms, matchmaking, and gameplay are intentionally deferred to later phases.
 
@@ -47,8 +48,6 @@ If Corepack is unavailable, install the pinned package manager with:
 
     npm install --global pnpm@12.29.0
 
-The first pnpm install creates the workspace lockfile. Commit pnpm-lock.yaml after dependency resolution so future installs can use frozen-lockfile mode.
-
 ## Environment variables
 
 Copy .env.example to .env in the repository root.
@@ -80,11 +79,11 @@ Terminal 2 — frontend:
 
 Open http://localhost:5173. The server health endpoint is http://localhost:3001/health.
 
-The frontend performs a real Socket.IO connection and sends a typed ping when connected. A successful pong updates the Zustand round-trip display. If the server stops, the UI shows a reconnecting or disconnected state; Socket.IO retries according to the configured policy.
+The frontend opens one Socket.IO connection and sends a typed ping after connecting. A successful pong updates the Zustand round-trip display. If the server stops, the UI shows a reconnecting or disconnected state; Socket.IO retries according to the configured policy.
 
 ## Shared contracts
 
-packages/contracts exports the client-to-server and server-to-client Socket.IO event maps, request/response types, and Zod schemas. Both applications depend on this workspace package. Build contracts before running either app; the root scripts do this automatically.
+packages/contracts exports the client-to-server and server-to-client Socket.IO event maps, request/response types, and Zod schemas. Both applications depend on this workspace package. Root commands build contracts before starting or checking dependent applications.
 
 packages/game-engine is deliberately only a scaffold in Phase 1. Deterministic game rules and the authoritative state machine arrive in Phase 3.
 
@@ -95,12 +94,22 @@ packages/game-engine is deliberately only a scaffold in Phase 1. Deterministic g
     pnpm test
     pnpm build
 
-The server integration test starts an ephemeral HTTP server, checks /health, opens a real Socket.IO client connection, sends ping, and asserts the matching pong response.
+For the real browser smoke test, install Chromium once:
+
+    pnpm exec playwright install chromium
+
+Then run:
+
+    pnpm test:e2e
+
+The Playwright test starts the backend and frontend, opens Chromium, waits for the real Socket.IO ping/pong status, checks round-trip latency, changes nickname/avatar/language, reloads the page, and verifies those preferences persist. CI installs Chromium with its Linux system dependencies and runs this test automatically.
+
+The Vitest server integration test starts an ephemeral HTTP server, checks /health, opens a real Socket.IO client connection, sends ping, and asserts the matching pong response.
 
 ## Development notes
 
 - The backend starts as one process. No Redis or database is required in Phase 1.
 - Guest profile preferences are stored in browser localStorage.
-- Only the browser's connection preferences are persisted. Room and gameplay state will have separate stores later.
+- Only profile and preference data are persisted. Room and gameplay state will have separate stores later.
 - The server validates all ping payloads using the shared Zod schema.
 - See docs/architecture.md and docs/socket-events.md for the current boundaries and event contract.
