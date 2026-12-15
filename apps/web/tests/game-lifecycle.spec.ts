@@ -138,9 +138,11 @@ test("three independent browsers complete two full rounds with private drawer wo
         await expect(page.getByTestId("game-stage")).toHaveAttribute("data-phase", "ROUND_RESULTS", {
           timeout: 15_000,
         });
-        await expect(page.getByTestId("revealed-word")).toHaveCount(0);
-        await expect(page.locator("body")).not.toContainText(secretWord ?? "");
-        for (const candidate of customWordBank) {
+        // Phase 5 explicitly reveals only the selected word in the round-results
+        // panel. It must remain absent from chat, and unselected custom words stay private.
+        await expect(page.locator(".round-summary__word")).toHaveText(secretWord ?? "");
+        await expect(page.locator(".game-chat-panel__messages")).not.toContainText(secretWord ?? "");
+        for (const candidate of customWordBank.filter((word) => word !== secretWord)) {
           await expect(page.locator("body")).not.toContainText(candidate);
         }
       }));
