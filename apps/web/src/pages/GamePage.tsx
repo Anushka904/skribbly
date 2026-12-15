@@ -38,7 +38,8 @@ export default function GamePage() {
     return Math.max(0, Math.ceil((phaseEndsAt - (clockTick + serverOffsetMs)) / 1_000));
   }, [phaseEndsAt, clockTick, serverOffsetMs]);
 
-  if (!snapshot) {
+  const gameSnapshot = snapshot;
+  if (!gameSnapshot) {
     return (
       <main className="game-loading">
         <span className="loading-doodle">✳</span>
@@ -48,12 +49,12 @@ export default function GamePage() {
     );
   }
 
-  const isDrawer = snapshot.drawerPlayerId === selfPlayerId;
-  const drawer = room?.players.find((player) => player.playerId === snapshot.drawerPlayerId);
-  const canChoose = isDrawer && snapshot.phase === "WORD_SELECTION" && wordChoices.length > 0;
+  const isDrawer = gameSnapshot.drawerPlayerId === selfPlayerId;
+  const drawer = room?.players.find((player) => player.playerId === gameSnapshot.drawerPlayerId);
+  const canChoose = isDrawer && gameSnapshot.phase === "WORD_SELECTION" && wordChoices.length > 0;
 
   async function handleChooseWord(word: string) {
-    await chooseGameWord(snapshot.gameId, word, snapshot.stateVersion);
+    await chooseGameWord(gameSnapshot.gameId, word, gameSnapshot.stateVersion);
   }
 
   async function handleLeave() {
@@ -75,7 +76,7 @@ export default function GamePage() {
           <span className="brand__word">skribbly<span>.</span></span>
         </a>
         <div className="game-header__meta">
-          <span className="game-round-pill">ROUND {snapshot.roundNumber} / {snapshot.totalRounds}</span>
+          <span className="game-round-pill">ROUND {gameSnapshot.roundNumber} / {gameSnapshot.totalRounds}</span>
           <ConnectionStatus />
           <span className={"game-timer" + (secondsRemaining !== null && secondsRemaining <= 5 ? " is-urgent" : "")}>
             <span aria-hidden="true">◷</span>
@@ -87,10 +88,10 @@ export default function GamePage() {
       <section className="game-heading">
         <div>
           <span className="eyebrow"><span className="eyebrow__star">✳</span> THE GAME IS ON</span>
-          <h1>{snapshot.phase === "GAME_OVER" ? "That’s a wrap!" : "Let the doodling begin."}</h1>
+          <h1>{gameSnapshot.phase === "GAME_OVER" ? "That’s a wrap!" : "Let the doodling begin."}</h1>
           <p>
             {drawer ? <><strong>{drawer.nickname}</strong> has the pen this turn.</> : "Your crew is taking turns."}
-            {" "}Turn {snapshot.turnNumber} of {snapshot.playerOrder.length}.
+            {" "}Turn {gameSnapshot.turnNumber} of {gameSnapshot.playerOrder.length}.
           </p>
         </div>
         <div className="game-drawer-badge">
@@ -113,10 +114,10 @@ export default function GamePage() {
       <section
         aria-live="polite"
         className="game-stage paper-card"
-        data-phase={snapshot.phase}
+        data-phase={gameSnapshot.phase}
         data-testid="game-stage"
       >
-        {snapshot.phase === "WORD_SELECTION" ? (
+        {gameSnapshot.phase === "WORD_SELECTION" ? (
           <div className="game-phase-content">
             <span aria-hidden="true" className="phase-sticker phase-sticker--butter">✳</span>
             <span className="section-kicker">WORD SELECTION</span>
@@ -147,7 +148,7 @@ export default function GamePage() {
           </div>
         ) : null}
 
-        {snapshot.phase === "DRAWING" ? (
+        {gameSnapshot.phase === "DRAWING" ? (
           <div className="game-phase-content">
             <span aria-hidden="true" className="phase-sticker phase-sticker--sky">✎</span>
             <span className="section-kicker">DRAWING TIME</span>
@@ -156,7 +157,7 @@ export default function GamePage() {
               <div className="game-private-word" data-testid="private-word">{privateWord}</div>
             ) : (
               <div className="game-masked-word" data-testid="masked-word">
-                {snapshot.maskedWord ?? "＿ ＿ ＿"}
+                {gameSnapshot.maskedWord ?? "＿ ＿ ＿"}
               </div>
             )}
             <p>
@@ -168,32 +169,32 @@ export default function GamePage() {
           </div>
         ) : null}
 
-        {snapshot.phase === "ROUND_RESULTS" ? (
+        {gameSnapshot.phase === "ROUND_RESULTS" ? (
           <div className="game-phase-content">
             <span aria-hidden="true" className="phase-sticker phase-sticker--mint">✓</span>
             <span className="section-kicker">TURN COMPLETE</span>
-            <h2>{snapshot.revealedWord ? "The word was…" : "This turn was skipped."}</h2>
-            {snapshot.revealedWord ? (
-              <div className="game-revealed-word" data-testid="revealed-word">{snapshot.revealedWord}</div>
+            <h2>{gameSnapshot.revealedWord ? "The word was…" : "This turn was skipped."}</h2>
+            {gameSnapshot.revealedWord ? (
+              <div className="game-revealed-word" data-testid="revealed-word">{gameSnapshot.revealedWord}</div>
             ) : null}
             <p>The next drawer will be up shortly.</p>
           </div>
         ) : null}
 
-        {snapshot.phase === "GAME_OVER" ? (
+        {gameSnapshot.phase === "GAME_OVER" ? (
           <div className="game-phase-content game-finished-content">
             <span aria-hidden="true" className="phase-sticker phase-sticker--coral">★</span>
             <span className="section-kicker">ALL ROUNDS COMPLETE</span>
             <h2>That’s a wrap, doodlers!</h2>
-            <p>Your crew completed {snapshot.totalRounds} rounds. Scoring and the final podium arrive in a later phase.</p>
+            <p>Your crew completed {gameSnapshot.totalRounds} rounds. Scoring and the final podium arrive in a later phase.</p>
             <div className="game-final-roster" data-testid="game-final-roster">
-              {snapshot.playerOrder.map((playerId, index) => {
+              {gameSnapshot.playerOrder.map((playerId, index) => {
                 const player = room?.players.find((entry) => entry.playerId === playerId);
                 return (
                   <div className="game-final-player" key={playerId}>
                     <span>{index + 1}</span>
                     <strong>{player?.nickname ?? "Player"}</strong>
-                    <small>{snapshot.scores[playerId] ?? 0} points</small>
+                    <small>{gameSnapshot.scores[playerId] ?? 0} points</small>
                   </div>
                 );
               })}
@@ -205,7 +206,7 @@ export default function GamePage() {
 
       <footer className="game-footer">
         <span>✳ &nbsp; Have fun. Be kind to the drawer.</span>
-        {snapshot.phase !== "GAME_OVER" ? (
+        {gameSnapshot.phase !== "GAME_OVER" ? (
           <Button onClick={() => void handleLeave()} variant="quiet">Leave game</Button>
         ) : null}
       </footer>

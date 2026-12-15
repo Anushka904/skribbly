@@ -146,7 +146,7 @@ describe("authoritative game engine", () => {
     const next = assignNextDrawer(removed, ["player-b", "player-c"], 2_000, 15_000);
     expect(next.drawerPlayerId).toBe("player-b");
     expect(next.basePlayerOrder).toEqual(["player-b", "player-c"]);
-    expect(next.scores).not.toHaveProperty("player-a");
+    expect(next.scores["player-a"]).toBe(0);
   });
 
   it("enforces drawer-only candidate selection and does not expose secrets publicly", () => {

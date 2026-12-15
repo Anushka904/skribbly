@@ -253,7 +253,14 @@ export class GameSessionManager {
 
   onPlayerRemoved(roomId: string, playerId: string): void {
     const active = this.games.get(roomId);
-    if (!active || active.session.state.phase === "GAME_OVER") return;
+    if (!active) return;
+    if (!this.rooms.getRoomSnapshotByRoomId(roomId)) {
+      active.clock.cancel();
+      this.clearDrawerGraceTimer(roomId);
+      this.games.delete(roomId);
+      return;
+    }
+    if (active.session.state.phase === "GAME_OVER") return;
 
     const wasDrawer = active.session.state.drawerPlayerId === playerId;
     active.clock.cancel();
