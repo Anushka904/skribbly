@@ -30,8 +30,6 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
   const sessionStateVersion = useDrawingStore((state) => state.stateVersion);
   const historyReady = useDrawingStore((state) => state.historyReady);
   const tool = useDrawingStore((state) => state.tool);
-  const color = useDrawingStore((state) => state.color);
-  const inputActive = useDrawingStore((state) => state.inputActive);
   const sessionMatches = sessionGameId === gameId && sessionStateVersion === stateVersion;
   const inputEnabled = canDraw && historyReady && sessionMatches && syncStatus === "synced";
   const syncRecoveryNeeded = canDraw && !inputEnabled;
@@ -168,8 +166,6 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
         data-history-ready={historyReady ? "true" : "false"}
         data-session-matches={sessionMatches ? "true" : "false"}
         data-sync-status={syncStatus}
-        data-input-active={inputActive ? "true" : "false"}
-        data-selected-color={color}
         ref={boardRef}
       >
         <canvas ref={baseCanvasRef} className="drawing-board__ink" aria-hidden="true" />
