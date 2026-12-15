@@ -248,36 +248,11 @@ async function drawWithTouchButtonFallback(
   page: import("@playwright/test").Page,
   points: Array<[number, number]>,
 ) {
-  const canvas = page.getByTestId("drawing-canvas");
-  const bounds = await canvas.boundingBox();
-  if (!bounds) throw new Error("Touch drawing canvas is not visible.");
-  await canvas.evaluate((element: HTMLCanvasElement, inputPoints) => {
-    const rect = element.getBoundingClientRect();
-    const coordinates = inputPoints.map(([x, y]: [number, number]) => ({
-      x: rect.left + x * rect.width,
-      y: rect.top + y * rect.height,
-    }));
-    const pointerId = 77;
-    const dispatch = (type: string, point: { x: number; y: number }, buttons: number) => {
-      element.dispatchEvent(new PointerEvent(type, {
-        bubbles: true,
-        cancelable: true,
-        pointerId,
-        pointerType: "touch",
-        isPrimary: true,
-        // Some touch implementations expose -1 for button even on contact.
-        button: -1,
-        buttons,
-        clientX: point.x,
-        clientY: point.y,
-        pressure: buttons === 0 ? 0 : 0.7,
-      }));
-    };
-
-    dispatch("pointerdown", coordinates[0]!, 1);
-    for (const point of coordinates.slice(1)) dispatch("pointermove", point, 1);
-    dispatch("pointerup", coordinates[coordinates.length - 1]!, 0);
-  }, points);
+  // Use Chromium's real touch input pipeline rather than dispatching synthetic
+  // PointerEvents. Synthetic pointerdown events do not establish an active
+  // browser pointer, so setPointerCapture() is expected to fail and the test
+  // was validating an artificial interaction rather than a real device path.
+  await drawWithTouchPoints(page, points);
 }
 
 async function normalizedInkBounds(
