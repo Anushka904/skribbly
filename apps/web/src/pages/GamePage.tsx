@@ -46,7 +46,7 @@ export default function GamePage() {
   if (!snapshot) {
     return (
       <main className="game-loading">
-        <img className="game-state-mascot" src="/assets/illustrations/skribbly-mascot.jpg" alt="" />
+        <span className="loading-doodle">✳</span>
         <h1>Rejoining your game...</h1>
         <ConnectionStatus />
       </main>
@@ -228,7 +228,7 @@ export default function GamePage() {
         {activeGame.phase === "ROUND_RESULTS" ? (
           <>
           <div className="game-phase-content">
-            <img className="game-state-mascot game-state-mascot--small" src="/assets/illustrations/skribbly-mascot.jpg" alt="" />
+            <span aria-hidden="true" className="phase-sticker phase-sticker--mint">✓</span>
             <span className="section-kicker">TURN COMPLETE</span>
             <h2>This turn is complete.</h2>
             {roundSummary?.correctWord ? (
@@ -261,7 +261,7 @@ export default function GamePage() {
 
         {activeGame.phase === "GAME_OVER" ? (
           <div className="game-phase-content game-finished-content">
-            <img className="game-state-mascot game-state-mascot--small" src="/assets/illustrations/skribbly-mascot.jpg" alt="" />
+            <span aria-hidden="true" className="phase-sticker phase-sticker--coral">★</span>
             <span className="section-kicker">ALL ROUNDS COMPLETE</span>
             <h2>That’s a wrap, doodlers!</h2>
             <p>Your crew completed {activeGame.totalRounds} rounds. Here are the final scores.</p>
