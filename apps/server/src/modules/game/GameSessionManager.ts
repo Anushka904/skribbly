@@ -165,7 +165,7 @@ export class GameSessionManager {
       this.schedulePhaseDeadline(room.roomId, active);
       this.broadcastState(room.roomId, active, "started");
       this.sendWordOptions(room.roomId, active);
-      return { ok: true, snapshot: this.snapshot(active.session) };
+      return { ok: true, snapshot: this.snapshot(active.session, active.revealedPositions) };
     } catch (error) {
       this.rooms.setGameActive(room.roomId, false);
       const message = error instanceof Error ? error.message : "The game could not be started.";
@@ -532,7 +532,7 @@ export class GameSessionManager {
     if (active.session.state.drawerPlayerId === playerId) {
       this.clearDrawerGraceTimer(roomId);
     }
-    const snapshot = this.snapshot(active.session);
+    const snapshot = this.snapshot(active.session, active.revealedPositions);
     this.io.to(socketId).emit("game:snapshot", snapshot);
     if (active.session.state.phase === "GAME_OVER") return;
     if (active.session.state.drawerPlayerId === playerId) {
@@ -756,7 +756,7 @@ export class GameSessionManager {
         wordChoices: [],
       };
     }
-    const snapshot = this.snapshot(active.session);
+    const snapshot = this.snapshot(active.session, active.revealedPositions);
     this.io.to(roomChannel(roomId)).emit("game:snapshot", snapshot);
     this.io.to(roomChannel(roomId)).emit("game:finished", snapshot);
     this.emitLeaderboard(roomId, active);
@@ -769,7 +769,7 @@ export class GameSessionManager {
     active: ActiveGame,
     event: "started" | "phase" | "round-started" | "round-ended",
   ): void {
-    const snapshot = this.snapshot(active.session);
+    const snapshot = this.snapshot(active.session, active.revealedPositions);
     const channel = roomChannel(roomId);
     this.io.to(channel).emit("game:snapshot", snapshot);
     this.emitPhaseAndTurn(roomId, active.session);
