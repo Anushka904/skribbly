@@ -557,30 +557,29 @@ export class DrawingSessionManager {
     }
 
     let session = this.sessions.get(roomId);
-    const sessionMatchesTurn = Boolean(
-      session
-      && session.gameId === game.gameId
-      && session.turnNumber === game.turnNumber
-      && session.drawerPlayerId === game.drawerPlayerId,
-    );
 
     // Repair the drawing session on demand if a client requests its initial
     // history while the game has already entered DRAWING but the state-change
     // callback was missed during a reconnect or rapid page transition.
-    if (!sessionMatchesTurn) {
+    if (
+      !session
+      || session.gameId !== game.gameId
+      || session.turnNumber !== game.turnNumber
+      || session.drawerPlayerId !== game.drawerPlayerId
+    ) {
       if (game.phase !== "DRAWING" || !game.drawerPlayerId) {
         return failure("DRAWING_NOT_ACTIVE", "There is no recoverable drawing for the current turn.");
       }
       session = this.createSession(game);
       this.sessions.set(roomId, session);
-    } else if (session!.stateVersion !== game.stateVersion) {
+    } else if (session.stateVersion !== game.stateVersion) {
       // A public game-state update (for example, a player disconnecting) can
       // advance stateVersion without changing the drawer or turn. Keep the
       // canonical board, but seal any in-flight stroke against the new version.
-      session!.stateVersion = game.stateVersion;
-      session!.accepting = game.phase === "DRAWING";
-      if (session!.activeStrokes.size > 0) {
-        this.cancelActiveStroke(roomId, session!, "stroke-interrupted");
+      session.stateVersion = game.stateVersion;
+      session.accepting = game.phase === "DRAWING";
+      if (session.activeStrokes.size > 0) {
+        this.cancelActiveStroke(roomId, session, "stroke-interrupted");
       }
     }
 
