@@ -308,6 +308,23 @@ describe("authoritative game lifecycle over three real Socket.IO clients", () =>
     expect(guestPrivateWords).toEqual([]);
     expect(thirdPrivateWords).toEqual([]);
 
+    const drawerChatAttempt = await host.timeout(3_000).emitWithAck("game:chat:send", {
+      gameId: started.snapshot.gameId,
+      stateVersion: selected.snapshot.stateVersion,
+      message: "I am drawing this turn.",
+    });
+    expect(drawerChatAttempt.ok).toBe(false);
+    if (!drawerChatAttempt.ok) {
+      expect(drawerChatAttempt.error.code).toBe("GAME_CHAT_DRAWER_RESTRICTED");
+    }
+
+    const guesserChatAttempt = await guest.timeout(3_000).emitWithAck("game:chat:send", {
+      gameId: started.snapshot.gameId,
+      stateVersion: selected.snapshot.stateVersion,
+      message: "I am guessing this turn.",
+    });
+    expect(guesserChatAttempt.ok).toBe(true);
+
     const stale = await host.timeout(3_000).emitWithAck("game:word:choose", {
       gameId: started.snapshot.gameId,
       word: selectedWord,

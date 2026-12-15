@@ -49,6 +49,12 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     browser.newContext({ viewport: { width: 1280, height: 900 }, hasTouch: true }),
     browser.newContext({ viewport: { width: 1280, height: 900 } }),
   ]);
+  await Promise.all(contexts.map((context) => context.addInitScript(() => {
+    Object.defineProperty(globalThis.crypto, "randomUUID", {
+      configurable: true,
+      value: undefined,
+    });
+  })));
   const pages = await Promise.all(contexts.map(async (context) => context.newPage()));
   const host = pages[0]!;
   const guest = pages[1]!;
@@ -164,7 +170,7 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     ));
     expect(imageData[0]).toBe(imageData[1]);
     expect(imageData[1]).toBe(imageData[2]);
-    const customInkPresent = await host.locator(".drawing-board__ink").evaluate((canvas: HTMLCanvasElement) => {
+    await expect.poll(async () => host.locator(".drawing-board__ink").evaluate((canvas: HTMLCanvasElement) => {
       const context = canvas.getContext("2d");
       if (!context) return false;
       const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -177,8 +183,7 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
         ) return true;
       }
       return false;
-    });
-    expect(customInkPresent).toBe(true);
+    }), { timeout: 5_000 }).toBe(true);
 
 
     await host.setViewportSize({ width: 900, height: 760 });

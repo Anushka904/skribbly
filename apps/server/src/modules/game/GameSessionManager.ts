@@ -266,6 +266,15 @@ export class GameSessionManager {
     if (!room || !player || player.connectionStatus !== "connected") {
       return { ok: false, error: { code: "GAME_NOT_IN_ROOM", message: "Your room connection is no longer active." } };
     }
+    if (state.phase === "DRAWING" && state.drawerPlayerId === playerId) {
+      return {
+        ok: false,
+        error: {
+          code: "GAME_CHAT_DRAWER_RESTRICTED",
+          message: "The active drawer cannot send chat messages or guesses during their drawing turn.",
+        },
+      };
+    }
 
     const messageText = Array.from(payload.message)
       .filter((character) => {

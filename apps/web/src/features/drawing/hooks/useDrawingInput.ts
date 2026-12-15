@@ -9,6 +9,7 @@ import { getSocket } from "@/services/socket/socket";
 import { useDrawingStore } from "../store/drawingStore";
 import { normalizePointerPoint } from "../services/coordinateTransform";
 import { DrawingQueue } from "../services/drawingQueue";
+import { createDrawingStrokeId } from "../services/strokeId";
 import { drawPreviewPath, drawPreviewSegment } from "../services/canvasRenderer";
 
 interface ActiveInput {
@@ -230,10 +231,18 @@ export function useDrawingInput({
       || (event.pointerType === "mouse" && event.button !== 0)
     ) return;
     event.preventDefault();
+    let strokeId: string;
+    try {
+      strokeId = createDrawingStrokeId();
+    } catch {
+      settings.setError("This browser cannot securely create drawing IDs. Please use an up-to-date browser.");
+      return;
+    }
+    settings.setError(null);
     const point = pointFromEvent(event);
     const active: ActiveInput = {
       pointerId: event.pointerId,
-      strokeId: globalThis.crypto.randomUUID(),
+      strokeId,
       points: [point],
       pendingPoints: [],
       batchIndex: 0,

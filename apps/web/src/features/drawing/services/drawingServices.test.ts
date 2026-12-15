@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DrawingOperation, DrawingStroke } from "@skribbly/contracts";
 import { normalizePointerPoint, normalizedWidthToPixels } from "./coordinateTransform";
+import { createDrawingStrokeId } from "./strokeId";
 import { batchPoints, DrawingQueue } from "./drawingQueue";
 import { drawStroke, renderStrokes, resizeHiDpiCanvas, replayDrawingOperations } from "./canvasRenderer";
 import { useDrawingStore } from "../store/drawingStore";
@@ -48,6 +49,38 @@ function mockContext() {
   };
   return context as unknown as CanvasRenderingContext2D & { calls: string[] };
 }
+
+describe("drawing stroke IDs", () => {
+  it("uses randomUUID when the browser exposes it", () => {
+    const expected = "123e4567-e89b-42d3-a456-426614174000";
+    const cryptoApi = {
+      randomUUID: () => expected,
+      getRandomValues: (values: Uint8Array) => values,
+    } as unknown as Crypto;
+    expect(createDrawingStrokeId(cryptoApi)).toBe(expected);
+  });
+
+  it("creates a valid v4 UUID from getRandomValues when randomUUID is unavailable", () => {
+    const cryptoApi = {
+      getRandomValues: (values: Uint8Array) => {
+        values.set(Uint8Array.from({ length: 16 }, (_, index) => index));
+        return values;
+      },
+    } as unknown as Crypto;
+    expect(createDrawingStrokeId(cryptoApi)).toBe("00010203-0405-4607-8809-0a0b0c0d0e0f");
+  });
+
+  it("falls back to getRandomValues when randomUUID is present but unavailable at runtime", () => {
+    const cryptoApi = {
+      randomUUID: () => { throw new Error("randomUUID requires a secure context"); },
+      getRandomValues: (values: Uint8Array) => {
+        values.fill(0xab);
+        return values;
+      },
+    } as unknown as Crypto;
+    expect(createDrawingStrokeId(cryptoApi)).toBe("abababab-abab-4bab-abab-abababababab");
+  });
+});
 
 describe("drawing permission", () => {
   it("lets the assigned drawer draw during DRAWING without waiting for private-word delivery", () => {
