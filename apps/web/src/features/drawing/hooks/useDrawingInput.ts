@@ -224,7 +224,8 @@ export function useDrawingInput({
       || settings.commandPending
       || activeRef.current
       || finishingRef.current
-      || (event.pointerType !== "touch" && event.button !== 0)
+      || !event.isPrimary
+      || (event.pointerType === "mouse" && event.button !== 0)
     ) return;
     event.preventDefault();
     const point = pointFromEvent(event);
