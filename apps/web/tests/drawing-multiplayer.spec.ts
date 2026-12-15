@@ -212,3 +212,166 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     await Promise.all(contexts.map((context) => context.close()));
   }
 });
+
+
+async function drawWithTouchPoints(
+  page: import("@playwright/test").Page,
+  points: Array<[number, number]>,
+) {
+  const canvas = page.getByTestId("drawing-canvas");
+  const bounds = await canvas.boundingBox();
+  if (!bounds) throw new Error("Mobile drawing canvas is not visible.");
+  const client = await page.context().newCDPSession(page);
+  const coordinates = points.map(([x, y]) => ({
+    x: bounds.x + x * bounds.width,
+    y: bounds.y + y * bounds.height,
+  }));
+
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ ...coordinates[0]!, id: 1, force: 0.7 }],
+  });
+  for (const point of coordinates.slice(1)) {
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ ...point, id: 1, force: 0.7 }],
+    });
+  }
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await client.detach();
+}
+
+async function normalizedInkBounds(
+  page: import("@playwright/test").Page,
+  color: "red" | "blue",
+) {
+  await page.evaluate(() => new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  ));
+
+  return page.locator(".drawing-board__ink").evaluate((canvas: HTMLCanvasElement, targetColor) => {
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Drawing canvas context is unavailable.");
+    const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let minX = width;
+    let minY = height;
+    let maxX = -1;
+    let maxY = -1;
+
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const index = (y * width + x) * 4;
+        const red = data[index]!;
+        const green = data[index + 1]!;
+        const blue = data[index + 2]!;
+        const alpha = data[index + 3]!;
+        const matches = alpha > 0 && (targetColor === "red"
+          ? red > 170 && green < 145 && blue < 135
+          : blue > 125 && red < 100 && green > 70 && green < 190);
+        if (!matches) continue;
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+      }
+    }
+
+    if (maxX < 0 || maxY < 0) throw new Error("Expected " + targetColor + " ink was not rendered.");
+    return {
+      left: minX / width,
+      top: minY / height,
+      right: maxX / width,
+      bottom: maxY / height,
+    };
+  }, color);
+}
+
+test("phone and laptop drawing stay aligned in both directions across different canvas sizes", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const laptopContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const phoneContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const laptop = await laptopContext.newPage();
+  const phone = await phoneContext.newPage();
+
+  try {
+    await Promise.all([laptop.goto("/"), phone.goto("/")]);
+    await Promise.all([laptop, phone].map((page) =>
+      expect(page.locator(".connection-status--connected")).toBeVisible({ timeout: 20_000 }),
+    ));
+
+    await laptop.getByLabel("Your nickname").fill("LaptopDrawer");
+    await phone.getByLabel("Your nickname").fill("PhoneDrawer");
+    await laptop.getByRole("button", { name: /Create a room/ }).click();
+    const roomCode = (await laptop.getByTestId("room-code").textContent())?.trim() ?? "";
+
+    await phone.getByRole("button", { name: "Join with a code" }).tap();
+    await phone.getByLabel("Room code").fill(roomCode);
+    await phone.getByRole("dialog").getByRole("button", { name: "Join room" }).tap();
+    await expect(phone).toHaveURL(/\\/room\\//);
+
+    await Promise.all([
+      expect.poll(() => phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true),
+      expect.poll(() => laptop.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true),
+    ]);
+
+    await laptop.getByRole("button", { name: "I'm ready!" }).click();
+    await phone.getByRole("button", { name: "I'm ready!" }).tap();
+    await expect(laptop.getByTestId("start-game")).toBeEnabled();
+    await laptop.getByTestId("start-game").click();
+
+    await expect(laptop.getByTestId("word-options")).toBeVisible({ timeout: 15_000 });
+    await expect(phone.getByTestId("word-options")).toHaveCount(0);
+    await laptop.getByTestId("word-options").getByRole("button").first().click();
+    await Promise.all([laptop, phone].map(async (page) => {
+      await expect(page.getByTestId("game-stage")).toHaveAttribute("data-phase", "DRAWING");
+      await waitForSyncedBoard(page);
+    }));
+
+    // Laptop -> phone: verify the same normalized mark bounds despite different canvas dimensions.
+    await laptop.getByLabel("Red").click();
+    await drawWithMouse(laptop, [[0.12, 0.18], [0.2, 0.25], [0.29, 0.2], [0.37, 0.31]]);
+    await Promise.all([laptop, phone].map(waitForSyncedBoard));
+    const [laptopRed, phoneRed] = await Promise.all([
+      normalizedInkBounds(laptop, "red"),
+      normalizedInkBounds(phone, "red"),
+    ]);
+    for (const key of ["left", "top", "right", "bottom"] as const) {
+      expect(Math.abs(laptopRed[key] - phoneRed[key])).toBeLessThan(0.04);
+    }
+
+    // The next turn belongs to the phone player.
+    await expect(phone.getByTestId("current-drawer")).toHaveText("PhoneDrawer", { timeout: 35_000 });
+    await expect(phone.getByTestId("word-options")).toBeVisible({ timeout: 15_000 });
+    await phone.getByTestId("word-options").getByRole("button").first().tap();
+    await Promise.all([laptop, phone].map(async (page) => {
+      await expect(page.getByTestId("game-stage")).toHaveAttribute("data-phase", "DRAWING");
+      await waitForSyncedBoard(page);
+    }));
+
+    // Phone -> laptop: a different color lets us compare just this second stroke.
+    await phone.getByLabel("Blue").tap();
+    await drawWithTouchPoints(phone, [[0.58, 0.56], [0.66, 0.64], [0.75, 0.58], [0.84, 0.72]]);
+    await Promise.all([laptop, phone].map(waitForSyncedBoard));
+    const [laptopBlue, phoneBlue] = await Promise.all([
+      normalizedInkBounds(laptop, "blue"),
+      normalizedInkBounds(phone, "blue"),
+    ]);
+    for (const key of ["left", "top", "right", "bottom"] as const) {
+      expect(Math.abs(laptopBlue[key] - phoneBlue[key])).toBeLessThan(0.04);
+    }
+
+    await expect(laptop.getByTestId("drawing-sequence")).toHaveText(
+      await phone.getByTestId("drawing-sequence").textContent() ?? "",
+    );
+  } finally {
+    await Promise.all([laptopContext.close(), phoneContext.close()]);
+  }
+});
