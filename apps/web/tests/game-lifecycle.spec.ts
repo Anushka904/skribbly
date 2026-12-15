@@ -9,7 +9,9 @@ test("three independent browsers complete two full rounds with private drawer wo
     browser.newContext(),
   ]);
   const pages = await Promise.all(contexts.map((context) => context.newPage()));
-  const [host, guest, invitee] = pages;
+  const host = pages[0]!;
+  const guest = pages[1]!;
+  const invitee = pages[2]!;
 
   try {
     await Promise.all([host.goto("/"), guest.goto("/")]);
