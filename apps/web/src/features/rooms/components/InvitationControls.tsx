@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 
 interface InvitationControlsProps {
@@ -7,16 +7,33 @@ interface InvitationControlsProps {
 
 export function InvitationControls({ roomCode }: InvitationControlsProps) {
   const [feedback, setFeedback] = useState<string | null>(null);
+  const feedbackTimeout = useRef<number | null>(null);
   const invitationUrl = new URL("/room/" + roomCode, window.location.origin).toString();
+
+  useEffect(() => () => {
+    if (feedbackTimeout.current !== null) {
+      window.clearTimeout(feedbackTimeout.current);
+    }
+  }, []);
+
+  function showFeedback(message: string) {
+    setFeedback(message);
+    if (feedbackTimeout.current !== null) {
+      window.clearTimeout(feedbackTimeout.current);
+    }
+    feedbackTimeout.current = window.setTimeout(() => {
+      setFeedback(null);
+      feedbackTimeout.current = null;
+    }, 2_000);
+  }
 
   async function copy(value: string, label: string) {
     try {
       await navigator.clipboard.writeText(value);
-      setFeedback(label + " copied");
+      showFeedback(label + " copied");
     } catch {
-      setFeedback("Clipboard access was blocked by your browser.");
+      showFeedback("Clipboard access was blocked by your browser.");
     }
-    window.setTimeout(() => setFeedback(null), 2_000);
   }
 
   async function shareInvitation() {
@@ -27,7 +44,7 @@ export function InvitationControls({ roomCode }: InvitationControlsProps) {
           text: "Come draw and guess with me!",
           url: invitationUrl,
         });
-        setFeedback("Invitation shared");
+        showFeedback("Invitation shared");
       } catch (error) {
         if (error instanceof Error && error.name !== "AbortError") {
           await copy(invitationUrl, "Invitation link");
