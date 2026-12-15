@@ -101,7 +101,7 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     await expect(host.getByTestId("drawing-canvas")).toBeVisible();
     await expect(host.getByTestId("private-word")).toBeVisible();
     await expect(guest.getByTestId("masked-word")).toBeVisible();
-    await expect(guest.getByLabel("Brush")).toHaveCount(0);
+    await expect(guest.locator('.drawing-toolbar__tools button[aria-label="Brush"]')).toHaveCount(0);
     await expect(invitee.getByLabel("Clear canvas")).toHaveCount(0);
 
     await host.getByLabel("Red").click();
@@ -157,8 +157,8 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     await expect(host.getByTestId("current-drawer")).toHaveText("TouchDrawer");
     await expect(invitee.getByTestId("current-drawer")).toHaveText("TouchDrawer");
     await expect(guest.getByTestId("game-stage")).toHaveAttribute("data-phase", "DRAWING", { timeout: 20_000 });
-    await expect(guest.getByLabel("Brush")).toBeVisible();
-    await expect(host.getByLabel("Brush")).toHaveCount(0);
+    await expect(guest.locator('.drawing-toolbar__tools button[aria-label="Brush"]')).toBeVisible();
+    await expect(host.locator('.drawing-toolbar__tools button[aria-label="Brush"]')).toHaveCount(0);
     await guest.setViewportSize({ width: 390, height: 844 });
     expect(await guest.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(guest.getByTestId("drawing-canvas")).toBeVisible();
