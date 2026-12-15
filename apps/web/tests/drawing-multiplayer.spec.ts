@@ -401,6 +401,10 @@ test("phone and laptop drawing stay aligned in both directions across different 
       await phone.getByTestId("drawing-sequence").textContent() ?? "",
     );
 
+    // Wait for the previous stroke's end acknowledgement to release the
+    // drawer input lock before starting another stroke on the same device.
+    await expect(phone.getByRole("button", { name: "Undo" })).toBeEnabled();
+
     // A few mobile browsers report button=-1 for touch contact. It must still
     // create a valid stroke, while desktop receives the same authoritative path.
     await phone.getByLabel("Orange").tap();
