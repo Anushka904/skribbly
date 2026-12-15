@@ -244,9 +244,45 @@ async function drawWithTouchPoints(
   await client.detach();
 }
 
+async function drawWithTouchButtonFallback(
+  page: import("@playwright/test").Page,
+  points: Array<[number, number]>,
+) {
+  const canvas = page.getByTestId("drawing-canvas");
+  const bounds = await canvas.boundingBox();
+  if (!bounds) throw new Error("Touch drawing canvas is not visible.");
+  await canvas.evaluate((element: HTMLCanvasElement, inputPoints) => {
+    const rect = element.getBoundingClientRect();
+    const coordinates = inputPoints.map(([x, y]: [number, number]) => ({
+      x: rect.left + x * rect.width,
+      y: rect.top + y * rect.height,
+    }));
+    const pointerId = 77;
+    const dispatch = (type: string, point: { x: number; y: number }, buttons: number) => {
+      element.dispatchEvent(new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId,
+        pointerType: "touch",
+        isPrimary: true,
+        // Some touch implementations expose -1 for button even on contact.
+        button: -1,
+        buttons,
+        clientX: point.x,
+        clientY: point.y,
+        pressure: buttons === 0 ? 0 : 0.7,
+      }));
+    };
+
+    dispatch("pointerdown", coordinates[0]!, 1);
+    for (const point of coordinates.slice(1)) dispatch("pointermove", point, 1);
+    dispatch("pointerup", coordinates[coordinates.length - 1]!, 0);
+  }, points);
+}
+
 async function normalizedInkBounds(
   page: import("@playwright/test").Page,
-  color: "red" | "blue",
+  color: "red" | "blue" | "orange",
 ) {
   await page.evaluate(() => new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
@@ -270,7 +306,9 @@ async function normalizedInkBounds(
         const alpha = data[index + 3]!;
         const matches = alpha > 0 && (targetColor === "red"
           ? red > 170 && green < 145 && blue < 135
-          : blue > 125 && red < 100 && green > 70 && green < 190);
+          : targetColor === "blue"
+            ? blue > 125 && red < 100 && green > 70 && green < 190
+            : red > 180 && green > 80 && green < 200 && blue < 110);
         if (!matches) continue;
         minX = Math.min(minX, x);
         minY = Math.min(minY, y);
@@ -368,6 +406,22 @@ test("phone and laptop drawing stay aligned in both directions across different 
       expect(Math.abs(laptopBlue[key] - phoneBlue[key])).toBeLessThan(0.04);
     }
 
+    await expect(laptop.getByTestId("drawing-sequence")).toHaveText(
+      await phone.getByTestId("drawing-sequence").textContent() ?? "",
+    );
+
+    // A few mobile browsers report button=-1 for touch contact. It must still
+    // create a valid stroke, while desktop receives the same authoritative path.
+    await phone.getByLabel("Orange").tap();
+    await drawWithTouchButtonFallback(phone, [[0.2, 0.72], [0.29, 0.64], [0.38, 0.76], [0.47, 0.67]]);
+    await Promise.all([laptop, phone].map(waitForSyncedBoard));
+    const [laptopOrange, phoneOrange] = await Promise.all([
+      normalizedInkBounds(laptop, "orange"),
+      normalizedInkBounds(phone, "orange"),
+    ]);
+    for (const key of ["left", "top", "right", "bottom"] as const) {
+      expect(Math.abs(laptopOrange[key] - phoneOrange[key])).toBeLessThan(0.04);
+    }
     await expect(laptop.getByTestId("drawing-sequence")).toHaveText(
       await phone.getByTestId("drawing-sequence").textContent() ?? "",
     );
