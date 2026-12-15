@@ -96,7 +96,7 @@ export function RoomSettingsPanel({ settings, isHost, pending = false, onUpdate 
           value={settings.maximumPlayers}
         />
         <SettingSelect
-          disabled={!isHost}
+          disabled={!isHost || pending}
           label="Number of rounds"
           onChange={(value) => onUpdate({ rounds: value })}
           options={[2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => ({ value, label: value + " rounds" }))}
@@ -104,7 +104,7 @@ export function RoomSettingsPanel({ settings, isHost, pending = false, onUpdate 
           value={settings.rounds}
         />
         <SettingSelect
-          disabled={!isHost}
+          disabled={!isHost || pending}
           label="Drawing time"
           onChange={(value) => onUpdate({ drawingTime: value })}
           options={[30, 45, 60, 80, 90, 120, 150, 180].map((value) => ({ value, label: value + " seconds" }))}
@@ -112,7 +112,7 @@ export function RoomSettingsPanel({ settings, isHost, pending = false, onUpdate 
           value={settings.drawingTime}
         />
         <SettingSelect
-          disabled={!isHost}
+          disabled={!isHost || pending}
           label="Language"
           onChange={(value) => onUpdate({ language: value })}
           options={LANGUAGES}
@@ -120,7 +120,7 @@ export function RoomSettingsPanel({ settings, isHost, pending = false, onUpdate 
           value={settings.language}
         />
         <SettingSelect
-          disabled={!isHost}
+          disabled={!isHost || pending}
           label="Word choices"
           onChange={(value) => onUpdate({ wordChoices: value })}
           options={[2, 3, 4].map((value) => ({ value, label: value + " choices" }))}
@@ -128,7 +128,7 @@ export function RoomSettingsPanel({ settings, isHost, pending = false, onUpdate 
           value={settings.wordChoices}
         />
         <SettingSelect
-          disabled={!isHost}
+          disabled={!isHost || pending}
           label="Number of hints"
           onChange={(value) => onUpdate({ hints: value })}
           options={[0, 1, 2, 3, 4, 5].map((value) => ({ value, label: value === 0 ? "No hints" : String(value) }))}
@@ -145,7 +145,7 @@ export function RoomSettingsPanel({ settings, isHost, pending = false, onUpdate 
               key={item.value}
               aria-pressed={settings.gameMode === item.value}
               className={"mode-option" + (settings.gameMode === item.value ? " is-selected" : "")}
-              disabled={!isHost}
+              disabled={!isHost || pending}
               onClick={() => onUpdate({ gameMode: item.value })}
               type="button"
             >
@@ -173,6 +173,7 @@ export function RoomSettingsPanel({ settings, isHost, pending = false, onUpdate 
                 {word}
                 <button
                   aria-label={"Remove " + word}
+                  disabled={pending}
                   onClick={() => {
                     const nextWords = settings.customWords.filter((_, wordIndex) => wordIndex !== index);
                     onUpdate({
