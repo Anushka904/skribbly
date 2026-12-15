@@ -724,3 +724,125 @@ export interface ServerToClientEvents {
   "drawing:history:snapshot": (snapshot: DrawingHistorySnapshot) => void;
   "drawing:error": (payload: DrawingErrorEvent) => void;
 }
+
+
+/* Phase 5 — chat, guessing, hints and scoring */
+export const gameChatSendRequestSchema = z.object({
+  gameId: z.string().uuid(),
+  stateVersion: z.number().int().nonnegative(),
+  message: z.string().min(1).max(200),
+}).strict();
+
+export const gameChatHistoryRequestSchema = z.object({
+  gameId: z.string().uuid(),
+}).strict();
+
+export type GameChatSendRequest = z.infer<typeof gameChatSendRequestSchema>;
+export type GameChatHistoryRequest = z.infer<typeof gameChatHistoryRequestSchema>;
+
+export type GameChatMessageKind = "chat" | "system" | "correct_guess";
+
+export interface GameChatMessage {
+  messageId: string;
+  gameId: string;
+  playerId: string;
+  nickname: string;
+  avatarId: string;
+  kind: GameChatMessageKind;
+  text: string;
+  createdAt: number;
+  points?: number;
+}
+
+export interface GameGuessCorrectEvent {
+  gameId: string;
+  stateVersion: number;
+  playerId: string;
+  nickname: string;
+  points: number;
+  drawerPlayerId: string;
+  drawerPoints: number;
+  guessedCount: number;
+  eligibleGuesserCount: number;
+  scores: Record<string, number>;
+}
+
+export interface GameGuessCloseEvent {
+  gameId: string;
+  stateVersion: number;
+  message: string;
+}
+
+export interface GameHintEvent {
+  gameId: string;
+  stateVersion: number;
+  maskedWord: string;
+  revealedCount: number;
+  hintsRemaining: number;
+}
+
+export interface GameLeaderboardEntry {
+  playerId: string;
+  nickname: string;
+  avatarId: string;
+  score: number;
+  rank: number;
+  guessedCorrectly: boolean;
+  isDrawer: boolean;
+}
+
+export type GameRoundCompletionReason =
+  | "time_expired"
+  | "everyone_guessed"
+  | "drawer_disconnected"
+  | "player_removed"
+  | "skipped";
+
+export interface GameRoundSummaryEvent {
+  gameId: string;
+  stateVersion: number;
+  roundNumber: number;
+  turnNumber: number;
+  drawerPlayerId: string | null;
+  correctWord: string | null;
+  completionReason: GameRoundCompletionReason;
+  guessedPlayerIds: string[];
+  scoreDeltas: Record<string, number>;
+  scores: Record<string, number>;
+}
+
+export type GameChatActionKind = "chat" | "correct" | "close" | "ignored" | "history";
+
+export interface GameChatActionSuccess {
+  ok: true;
+  kind: GameChatActionKind;
+  message?: GameChatMessage;
+  messages?: GameChatMessage[];
+  points?: number;
+}
+
+export interface GameChatActionFailure {
+  ok: false;
+  error: {
+    code: "GAME_CHAT_INVALID" | "GAME_CHAT_RATE_LIMITED" | "GAME_NOT_FOUND" | "GAME_NOT_IN_ROOM" | "GAME_NOT_ACTIVE" | "GAME_STALE_STATE";
+    message: string;
+  };
+}
+
+export type GameChatActionResult = GameChatActionSuccess | GameChatActionFailure;
+export type GameChatActionAcknowledgement = (result: GameChatActionResult) => void;
+
+export interface ClientToServerEvents {
+  "game:chat:send": (payload: GameChatSendRequest, acknowledgement: GameChatActionAcknowledgement) => void;
+  "game:chat:history:request": (payload: GameChatHistoryRequest, acknowledgement: GameChatActionAcknowledgement) => void;
+}
+
+export interface ServerToClientEvents {
+  "game:chat:message": (payload: GameChatMessage) => void;
+  "game:chat:history": (payload: { gameId: string; messages: GameChatMessage[] }) => void;
+  "game:guess:correct": (payload: GameGuessCorrectEvent) => void;
+  "game:guess:close": (payload: GameGuessCloseEvent) => void;
+  "game:leaderboard:update": (payload: { gameId: string; entries: GameLeaderboardEntry[] }) => void;
+  "game:hint:revealed": (payload: GameHintEvent) => void;
+  "game:round:summary": (payload: GameRoundSummaryEvent) => void;
+}
