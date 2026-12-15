@@ -48,7 +48,9 @@ test("room code and invitation copy fall back when Clipboard and Web Share APIs 
 
     const invitationUrl = new URL("/room/" + code, page.url()).toString();
     await page.getByRole("button", { name: "Share invite" }).tap();
-    await expect(page.locator(".invitation-controls .copy-feedback")).toHaveText("Invitation link copied");
+    await expect(page.getByRole("dialog", { name: "Share your room" })).toBeVisible();
+    await page.getByRole("button", { name: "Copy link" }).tap();
+    await expect(page.locator(".share-dialog__feedback")).toHaveText("Invitation link copied");
     await expect.poll(() => page.evaluate(() => window.__skribblyCopiedText)).toBe(invitationUrl);
     await expect(page.locator("html")).toHaveJSProperty("scrollWidth", await page.evaluate(() => window.innerWidth));
   } finally {
@@ -81,9 +83,44 @@ test("manual selectable values are shown if the browser blocks both clipboard pa
 
     const invitationUrl = new URL("/room/" + code, page.url()).toString();
     await page.getByRole("button", { name: "Share invite" }).tap();
+    await page.getByRole("button", { name: "Copy link" }).tap();
     await expect(page.getByLabel("Invitation link to copy")).toHaveValue(invitationUrl);
     await page.getByLabel("Invitation link to copy").tap();
     await expect(page.getByLabel("Invitation link to copy")).toBeFocused();
+  } finally {
+    await context.close();
+  }
+});
+
+
+test("share dialog provides direct platform options with the correct room invitation", async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+
+  try {
+    await createMobileRoom(page, "PlatformHost");
+    const code = (await page.getByTestId("room-code").textContent())?.trim() ?? "";
+    const invitationUrl = new URL("/room/" + code, page.url()).toString();
+
+    await page.getByRole("button", { name: "Share invite" }).tap();
+    const dialog = page.getByRole("dialog", { name: "Share your room" });
+    await expect(dialog).toBeVisible();
+
+    const whatsapp = dialog.getByRole("link", { name: /WhatsApp/ });
+    const telegram = dialog.getByRole("link", { name: /Telegram/ });
+    const email = dialog.getByRole("link", { name: /Email/ });
+    const instagram = dialog.getByRole("link", { name: /Instagram/ });
+
+    await expect(whatsapp).toHaveAttribute("href", new RegExp(encodeURIComponent(invitationUrl).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    await expect(telegram).toHaveAttribute("href", new RegExp(encodeURIComponent(invitationUrl).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    await expect(email).toHaveAttribute("href", /^mailto:/);
+    await expect(instagram).toHaveAttribute("href", "https://www.instagram.com/direct/inbox/");
+    await expect(dialog.getByRole("button", { name: "Copy link" })).toBeVisible();
+    await expect(page.locator("html")).toHaveJSProperty("scrollWidth", await page.evaluate(() => window.innerWidth));
   } finally {
     await context.close();
   }
