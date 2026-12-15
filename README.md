@@ -180,3 +180,8 @@ The active game now includes real-time chat and guess classification. The server
 The live leaderboard is projected from authoritative game scores. Normal turns progressively reveal selected letters using the existing game scheduler; Hidden turns do not reveal letters, and Combination mode follows the existing per-turn policy. The selected word is broadcast only in the explicit round-summary event after the server has entered ROUND_RESULTS.
 
 See [docs/gameplay-chat-scoring.md](docs/gameplay-chat-scoring.md) for scoring, normalization, rate limits, hints and word-privacy rules.
+
+
+## Phase 6 — interaction and motion polish
+
+Phase 6 adds reduced-motion-aware interactions and feedback while preserving the original Phase 5 UI. It does not change the application's theme, layout, drawing protocol, Socket.IO contracts, authoritative game state or scoring. See [docs/phase-6-interaction-polish.md](docs/phase-6-interaction-polish.md) for the implementation notes.
