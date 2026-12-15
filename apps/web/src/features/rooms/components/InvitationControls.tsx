@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { copyText } from "@/lib/clipboard";
 
 interface InvitationControlsProps {
   roomCode: string;
@@ -7,6 +8,7 @@ interface InvitationControlsProps {
 
 export function InvitationControls({ roomCode }: InvitationControlsProps) {
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [manualValue, setManualValue] = useState<string | null>(null);
   const feedbackTimeout = useRef<number | null>(null);
   const invitationUrl = new URL("/room/" + roomCode, window.location.origin).toString();
 
@@ -28,30 +30,33 @@ export function InvitationControls({ roomCode }: InvitationControlsProps) {
   }
 
   async function copy(value: string, label: string) {
-    try {
-      await navigator.clipboard.writeText(value);
+    const copied = await copyText(value);
+    if (copied) {
+      setManualValue(null);
       showFeedback(label + " copied");
-    } catch {
-      showFeedback("Clipboard access was blocked by your browser.");
+    } else {
+      setManualValue(value);
+      showFeedback("Tap and hold the link below to copy it.");
     }
   }
 
   async function shareInvitation() {
-    if (navigator.share) {
+    if (window.isSecureContext && typeof navigator.share === "function") {
       try {
         await navigator.share({
           title: "Join my Skribbly room",
           text: "Come draw and guess with me!",
           url: invitationUrl,
         });
+        setManualValue(null);
         showFeedback("Invitation shared");
       } catch (error) {
-        if (error instanceof Error && error.name !== "AbortError") {
-          await copy(invitationUrl, "Invitation link");
-        }
+        if (error instanceof Error && error.name === "AbortError") return;
+        await copy(invitationUrl, "Invitation link");
       }
       return;
     }
+
     await copy(invitationUrl, "Invitation link");
   }
 
@@ -64,6 +69,21 @@ export function InvitationControls({ roomCode }: InvitationControlsProps) {
         Share invite
       </Button>
       {feedback ? <span aria-live="polite" className="copy-feedback">{feedback}</span> : null}
+      {manualValue ? (
+        <div className="copy-manual">
+          <label htmlFor="manual-invitation-link">Copy link manually</label>
+          <input
+            id="manual-invitation-link"
+            aria-label="Invitation link to copy"
+            readOnly
+            type="text"
+            value={manualValue}
+            onFocus={(event) => event.currentTarget.select()}
+            onClick={(event) => event.currentTarget.select()}
+          />
+          <small>Tap the link to select it, then use your browser's Copy option.</small>
+        </div>
+      ) : null}
     </div>
   );
 }
