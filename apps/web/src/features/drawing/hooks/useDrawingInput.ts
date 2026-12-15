@@ -224,7 +224,7 @@ export function useDrawingInput({
       || settings.commandPending
       || activeRef.current
       || finishingRef.current
-      || event.button !== 0
+      || (event.pointerType !== "touch" && event.button !== 0)
     ) return;
     event.preventDefault();
     const point = pointFromEvent(event);
@@ -276,6 +276,7 @@ export function useDrawingInput({
 
   const onPointerUp = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => finish(event), [finish]);
   const onPointerCancel = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => finish(event), [finish]);
+  const onLostPointerCapture = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => finish(event), [finish]);
 
   useEffect(() => {
     const active = activeRef.current;
@@ -343,6 +344,7 @@ export function useDrawingInput({
     onPointerMove,
     onPointerUp,
     onPointerCancel,
+    onLostPointerCapture,
     cancelActive,
   };
 }
