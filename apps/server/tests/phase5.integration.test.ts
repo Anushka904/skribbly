@@ -417,7 +417,7 @@ describe("Phase 5 chat, guessing, hints and scoring over real Socket.IO clients"
     expect(drawingNext.ok).toBe(true);
     if (!drawingNext.ok) throw new Error(drawingNext.error.message);
     await privateNextWord;
-    const roundResultsChat = await guest.timeout(3_000).emitWithAck("game:chat:send", {
+    const roundResultsChat = await host.timeout(3_000).emitWithAck("game:chat:send", {
       gameId,
       stateVersion: drawingNext.snapshot.stateVersion,
       message: "Great round, everyone!",
