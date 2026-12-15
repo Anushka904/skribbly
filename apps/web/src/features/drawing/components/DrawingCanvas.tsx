@@ -151,7 +151,16 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
           <span aria-hidden="true" />{syncStatus === "synced" ? "In sync" : syncStatus === "syncing" ? "Restoring board" : syncStatus === "recovering" ? "Catching up" : syncStatus === "error" ? "Sync issue" : "Connecting"}
         </span>
       </div>
-      <div className={"drawing-board" + (inputEnabled ? " is-drawable" : "")} ref={boardRef}>
+      <div
+        className={"drawing-board" + (inputEnabled ? " is-drawable" : "")}
+        data-testid="drawing-canvas-area"
+        data-can-draw={canDraw ? "true" : "false"}
+        data-input-enabled={inputEnabled ? "true" : "false"}
+        data-history-ready={historyReady ? "true" : "false"}
+        data-session-matches={sessionMatches ? "true" : "false"}
+        data-sync-status={syncStatus}
+        ref={boardRef}
+      >
         <canvas ref={baseCanvasRef} className="drawing-board__ink" aria-hidden="true" />
         <canvas
           ref={previewCanvasRef}
@@ -165,6 +174,7 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
           onPointerCancel={input.onPointerCancel}
           onLostPointerCapture={input.onLostPointerCapture}
           data-input-enabled={inputEnabled ? "true" : "false"}
+          data-pointer-input="primary-mouse-pen-touch"
         />
         {!inputEnabled ? <div className="drawing-board__view-only"><span aria-hidden="true">✎</span>{canDraw ? "Restoring the shared board…" : "Watch the drawing come to life"}</div> : null}
       </div>
