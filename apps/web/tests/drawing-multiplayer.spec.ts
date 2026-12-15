@@ -107,11 +107,15 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     await host.getByLabel("Red").click();
     await host.locator('.drawing-brush-sizes button[aria-label="Large brush size"]').click();
     await drawWithMouse(host, [[0.12, 0.25], [0.22, 0.33], [0.32, 0.24], [0.42, 0.36]]);
-    await host.getByLabel("Custom color").evaluate((element: HTMLInputElement) => {
-      element.value = "#287C9E";
+    const customColor = host.getByLabel("Custom color");
+    await customColor.evaluate((element: HTMLInputElement) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      if (!setter) throw new Error("Native color input setter is unavailable.");
+      setter.call(element, "#287C9E");
       element.dispatchEvent(new Event("input", { bubbles: true }));
       element.dispatchEvent(new Event("change", { bubbles: true }));
     });
+    await expect(customColor).toHaveValue("#287c9e");
     await host.locator('.drawing-brush-sizes button[aria-label="Medium brush size"]').click();
     await drawWithMouse(host, [[0.18, 0.65], [0.3, 0.58], [0.44, 0.7]]);
 
@@ -146,6 +150,22 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     ));
     expect(imageData[0]).toBe(imageData[1]);
     expect(imageData[1]).toBe(imageData[2]);
+    const customInkPresent = await host.locator(".drawing-board__ink").evaluate((canvas: HTMLCanvasElement) => {
+      const context = canvas.getContext("2d");
+      if (!context) return false;
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (
+          pixels[index] === 0x28
+          && pixels[index + 1] === 0x7c
+          && pixels[index + 2] === 0x9e
+          && pixels[index + 3]! > 0
+        ) return true;
+      }
+      return false;
+    });
+    expect(customInkPresent).toBe(true);
+
 
     await host.setViewportSize({ width: 900, height: 760 });
     await expect(host.getByTestId("drawing-canvas")).toBeVisible();
