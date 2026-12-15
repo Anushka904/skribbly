@@ -162,11 +162,17 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     await guest.setViewportSize({ width: 390, height: 844 });
     expect(await guest.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(guest.getByTestId("drawing-canvas")).toBeVisible();
-    const previousSequence = await guest.getByTestId("drawing-sequence").textContent();
+    const previousSequence = Number(
+      (await guest.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
+    );
     await drawWithTouch(guest);
-    await expect(guest.getByTestId("drawing-sequence")).not.toHaveText(previousSequence ?? "");
-    await expect(host.getByTestId("drawing-sequence")).toHaveText(await guest.getByTestId("drawing-sequence").textContent() ?? "");
-    await expect(invitee.getByTestId("drawing-sequence")).toHaveText(await guest.getByTestId("drawing-sequence").textContent() ?? "");
+    await expect.poll(async () => {
+      const sequences = await Promise.all([guest, host, invitee].map(async (page) => Number(
+        (await page.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "-1",
+      )));
+      return sequences.every((sequence) => sequence > previousSequence)
+        && sequences.every((sequence) => sequence === sequences[0]);
+    }, { timeout: 15_000 }).toBe(true);
     await expect(host.getByTestId("drawing-canvas")).toHaveAttribute("aria-disabled", "true");
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
