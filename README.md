@@ -182,17 +182,6 @@ The live leaderboard is projected from authoritative game scores. Normal turns p
 See [docs/gameplay-chat-scoring.md](docs/gameplay-chat-scoring.md) for scoring, normalization, rate limits, hints and word-privacy rules.
 
 
-## Phase 6.1 — illustrated midnight sketchbook visual identity
-
-The Phase 6.1 frontend refresh gives Skribbly a cohesive charcoal-green, olive and warm-paper visual language across the home screen, room lobby and live game. The game state, Socket.IO contracts, server-authoritative scoring and drawing protocol remain owned by the existing application layers.
-
-The visual system uses deep charcoal green (`#222921`), dark forest olive (`#303B2E`), forest (`#465641`), moss (`#66765D`), sage (`#A3B196`), warm ivory (`#F2EBDD`), aged paper (`#E5DDCA`) and muted star gold (`#D6BF83`). Fraunces is used for display headings and DM Sans for interface text.
-
-The four illustration assets were generated in Creative Claw using the four supplied reference images and Nano Banana 3 at 1K. Their permanent Creative Claw library URLs are currently referenced by the frontend stylesheet; they are not yet vendored into the repository as local binary files.
-
-See [docs/visual-identity.md](docs/visual-identity.md) for the tokens, artwork roles, asset provenance and layout rules.
-
-
 ## Phase 6.1 — illustrated midnight sketchbook
 
 The frontend now uses a charcoal/olive and warm-paper visual system across the home page, multiplayer lobby and live game. The home hero uses the moonlit illustration; the bunny mascot appears in profile and selected waiting/result states; the drawing canvas stays a clean, undecorated paper surface. See [docs/phase-6-1-visual-system.md](docs/phase-6-1-visual-system.md) for the palette, typography, locally stored illustration files and asset provenance.
