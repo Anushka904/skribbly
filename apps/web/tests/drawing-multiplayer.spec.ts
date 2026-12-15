@@ -372,6 +372,14 @@ test("phone and laptop drawing stay aligned in both directions across different 
       await expect(page.getByTestId("game-stage")).toHaveAttribute("data-phase", "DRAWING");
       await waitForSyncedBoard(page);
     }));
+    await expect(laptop.getByTestId("drawing-canvas-area")).toHaveAttribute("data-can-draw", "true");
+    await expect(laptop.getByTestId("drawing-canvas-area")).toHaveAttribute("data-input-enabled", "true");
+    await expect(phone.getByTestId("drawing-canvas-area")).toHaveAttribute("data-can-draw", "false");
+    const laptopCanvasHit = await laptop.getByTestId("drawing-canvas").evaluate((element: HTMLCanvasElement) => {
+      const rect = element.getBoundingClientRect();
+      return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === element;
+    });
+    expect(laptopCanvasHit).toBe(true);
 
     // Laptop -> phone: verify the same normalized mark bounds despite different canvas dimensions.
     await laptop.getByLabel("Red").click();
@@ -393,6 +401,14 @@ test("phone and laptop drawing stay aligned in both directions across different 
       await expect(page.getByTestId("game-stage")).toHaveAttribute("data-phase", "DRAWING");
       await waitForSyncedBoard(page);
     }));
+    await expect(phone.getByTestId("drawing-canvas-area")).toHaveAttribute("data-can-draw", "true");
+    await expect(phone.getByTestId("drawing-canvas-area")).toHaveAttribute("data-input-enabled", "true");
+    await expect(laptop.getByTestId("drawing-canvas-area")).toHaveAttribute("data-can-draw", "false");
+    const phoneCanvasHit = await phone.getByTestId("drawing-canvas").evaluate((element: HTMLCanvasElement) => {
+      const rect = element.getBoundingClientRect();
+      return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === element;
+    });
+    expect(phoneCanvasHit).toBe(true);
 
     // Phone -> laptop: a different color lets us compare just this second stroke.
     await phone.getByLabel("Blue").tap();
