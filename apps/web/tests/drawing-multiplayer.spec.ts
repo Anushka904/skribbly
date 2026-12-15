@@ -1,11 +1,24 @@
 import { expect, test } from "@playwright/test";
 
+async function previewHasInkPixels(page: import("@playwright/test").Page): Promise<boolean> {
+  return page.getByTestId("drawing-canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const context = canvas.getContext("2d");
+    if (!context) return false;
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let index = 3; index < pixels.length; index += 4) {
+      if (pixels[index]! > 0) return true;
+    }
+    return false;
+  });
+}
+
 async function drawWithMouse(page: import("@playwright/test").Page, points: Array<[number, number]>) {
   const canvas = page.getByTestId("drawing-canvas");
   const bounds = await canvas.boundingBox();
   if (!bounds) throw new Error("Drawing canvas is not visible.");
   await page.mouse.move(bounds.x + points[0]![0] * bounds.width, bounds.y + points[0]![1] * bounds.height);
   await page.mouse.down();
+  await expect.poll(() => previewHasInkPixels(page), { timeout: 1_000 }).toBe(true);
   for (const [x, y] of points.slice(1)) {
     await page.mouse.move(bounds.x + x * bounds.width, bounds.y + y * bounds.height, { steps: 2 });
   }
@@ -23,6 +36,7 @@ async function drawWithTouch(page: import("@playwright/test").Page) {
     type: "touchStart",
     touchPoints: [{ x, y, id: 1, force: 0.7 }],
   });
+  await expect.poll(() => previewHasInkPixels(page), { timeout: 1_000 }).toBe(true);
   await client.send("Input.dispatchTouchEvent", {
     type: "touchMove",
     touchPoints: [{ x: x + 45, y: y - 18, id: 1, force: 0.65 }],
