@@ -71,7 +71,7 @@ export function containsWholeAnswer(message: string, answer: string): boolean {
     const before = Array.from(message.slice(0, index)).at(-1);
     const after = Array.from(message.slice(index + answer.length))[0];
     const isWordCharacter = (value: string | undefined) =>
-      value !== undefined && /[\p{L}\p{N}]/u.test(value);
+      value !== undefined && /[\p{L}\p{M}\p{N}\u200c\u200d]/u.test(value);
     if (!isWordCharacter(before) && !isWordCharacter(after)) return true;
     searchFrom = index + 1;
   }

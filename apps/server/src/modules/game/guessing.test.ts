@@ -13,6 +13,7 @@ describe("guess normalization and hints", () => {
     expect(containsWholeAnswer("ice cream, maybe?", "ice cream")).toBe(true);
     expect(containsWholeAnswer("concatenate these strings", "cat")).toBe(false);
     expect(containsWholeAnswer("a butterfly-shaped drawing", "butterfly")).toBe(true);
+    expect(containsWholeAnswer("किताबों", "किताब")).toBe(false);
   });
 
   it("detects close guesses conservatively", () => {
