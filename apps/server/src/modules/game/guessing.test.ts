@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { editDistance, hintablePositions, isCloseGuess, maskSecretWord, normalizeGuess } from "./guessing.js";
+import { containsWholeAnswer, editDistance, hintablePositions, isCloseGuess, maskSecretWord, normalizeGuess } from "./guessing.js";
 
 describe("guess normalization and hints", () => {
   it("normalizes case and whitespace while preserving Hindi marks", () => {
     expect(normalizeGuess("  BUTTERFLY  ", "en")).toBe("butterfly");
     expect(normalizeGuess("  crème   brûlée ", "fr")).toBe("creme brulee");
     expect(normalizeGuess("किताब", "hi")).toBe("किताब");
+  });
+
+  it("detects the complete answer inside a sentence without matching inside other words", () => {
+    expect(containsWholeAnswer("i think the answer is butterfly!", "butterfly")).toBe(true);
+    expect(containsWholeAnswer("ice cream, maybe?", "ice cream")).toBe(true);
+    expect(containsWholeAnswer("concatenate these strings", "cat")).toBe(false);
+    expect(containsWholeAnswer("a butterfly-shaped drawing", "butterfly")).toBe(true);
   });
 
   it("detects close guesses conservatively", () => {

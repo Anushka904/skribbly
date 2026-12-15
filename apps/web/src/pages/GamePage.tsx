@@ -185,7 +185,7 @@ export default function GamePage() {
               <GameChatPanel
                 gameId={activeGame.gameId}
                 stateVersion={activeGame.stateVersion}
-                disabled={activeGame.phase === "GAME_OVER"}
+                disabled={false}
               />
               <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
               <div className="drawing-player-panel" aria-label="Players in this game">

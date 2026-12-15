@@ -12,7 +12,7 @@ System events and correct guesses use safe transcript entries. A correct submiss
 
 During DRAWING, non-drawer chat submissions are normalized and compared with the secret word held only by GameSessionManager. Normalization applies NFKC, trims and collapses whitespace, and uses language-aware lowercasing. Latin diacritics are folded; Hindi/Indic combining marks are preserved.
 
-A correct guess is accepted once per eligible non-drawer. An exact answer from the drawer or a player who already guessed is not broadcast. Incorrect guesses appear as normal chat. Close guesses use optimal-string-alignment Damerau–Levenshtein distance so an adjacent transposition (for example, "butterfyl") can count as one typo. Close matches require at least five letters, a bounded length difference, and a conservative edit-distance threshold; feedback is private to the sender.
+A correct guess is accepted once per eligible non-drawer. An exact answer from the drawer or a player who already guessed is not broadcast. A complete answer embedded in an ordinary chat sentence is also suppressed with private feedback, so chat cannot be used to leak the answer before round results. Incorrect guesses that do not contain the answer appear as normal chat. Close guesses use optimal-string-alignment Damerau–Levenshtein distance so an adjacent transposition (for example, "butterfyl") can count as one typo. Close matches require at least five letters, a bounded length difference, and a conservative edit-distance threshold; feedback is private to the sender.
 
 Chat can continue during WORD_SELECTION and ROUND_RESULTS, but guess classification and scoring occur only during DRAWING. A submission arriving at or after the server deadline first closes the drawing phase and cannot score.
 
@@ -37,4 +37,4 @@ Hidden turns do not reveal letters. Combination turns use the already-resolved G
 
 During WORD_SELECTION and DRAWING, the selected word stays in the server's GameSession. The public GameSnapshot contains only a masked representation and word length. Chat messages, history, correct-guess notifications, leaderboard entries, hint events and errors never contain the answer.
 
-The explicit game:round:summary event may include the correct word only after the server transitions to ROUND_RESULTS. It also carries the completion reason, guessed players, per-turn score deltas and final scores.
+The explicit game:round:summary event may include the correct word only after the server transitions to ROUND_RESULTS. It also carries the completion reason, guessed players, per-turn score deltas and final scores. The server retains the latest summary for the active game and re-sends it to a reconnecting member or an authorized state refresh only while the game is in ROUND_RESULTS or GAME_OVER.

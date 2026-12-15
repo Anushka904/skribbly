@@ -285,6 +285,23 @@ describe("Phase 5 chat, guessing, hints and scoring over real Socket.IO clients"
     });
     expect(wrongGuess.ok && wrongGuess.kind).toBe("chat");
 
+    const beforeAnswerPhrase = chatMessages.length;
+    const answerPhrase = await guest.timeout(3_000).emitWithAck("game:chat:send", {
+      gameId,
+      stateVersion: version,
+      message: "I think the answer is " + secretWord + "!",
+    });
+    expect(answerPhrase.ok && answerPhrase.kind).toBe("ignored");
+    expect(chatMessages).toHaveLength(beforeAnswerPhrase);
+
+    const drawerAnswerPhrase = await host.timeout(3_000).emitWithAck("game:chat:send", {
+      gameId,
+      stateVersion: version,
+      message: "My drawing is a " + secretWord + ".",
+    });
+    expect(drawerAnswerPhrase.ok && drawerAnswerPhrase.kind).toBe("ignored");
+    expect(chatMessages).toHaveLength(beforeAnswerPhrase);
+
     const closeFeedbackPromise = new Promise<GameGuessCloseEvent>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Close guess was not sent privately.")), 3_000);
       const listener = (payload: GameGuessCloseEvent) => {
@@ -347,6 +364,11 @@ describe("Phase 5 chat, guessing, hints and scoring over real Socket.IO clients"
     expect(gameState?.phase).toBe("ROUND_RESULTS");
     expect(gameState?.scores).toEqual(summary.scores);
     expect(leaderboards.length).toBeGreaterThan(0);
+
+    const replayedSummaryPromise = waitForSummary(third);
+    const refreshedState = await third.timeout(3_000).emitWithAck("game:state:request", { gameId });
+    expect(refreshedState.ok).toBe(true);
+    expect((await replayedSummaryPromise).correctWord).toBe(secretWord);
 
     const history = await third.timeout(3_000).emitWithAck("game:chat:history:request", { gameId });
     expect(history.ok).toBe(true);

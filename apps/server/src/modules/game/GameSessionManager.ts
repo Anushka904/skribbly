@@ -6,6 +6,7 @@ import type {
   GameChatActionResult,
   GameChatMessage,
   GameChatSendRequest,
+  GameRoundSummaryEvent,
   GameErrorCode,
   GameSnapshot,
   ServerToClientEvents,
@@ -34,7 +35,7 @@ import {
 } from "@skribbly/game-engine";
 import type { RoomManager } from "../rooms/RoomManager.js";
 import { GameChatManager } from "./GameChatManager.js";
-import { hintablePositions, isCloseGuess, maskSecretWord, normalizeGuess } from "./guessing.js";
+import { containsWholeAnswer, hintablePositions, isCloseGuess, maskSecretWord, normalizeGuess } from "./guessing.js";
 
 type GameServer = Server<ClientToServerEvents, ServerToClientEvents>;
 
@@ -57,6 +58,7 @@ interface ActiveGame {
   hintTasks: ScheduledTask[];
   revealedPositions: Set<number>;
   turnScoreDeltas: Record<string, number>;
+  roundSummary: GameRoundSummaryEvent | null;
 }
 
 function failure(code: GameErrorCode, message: string): GameActionResult {
@@ -160,6 +162,7 @@ export class GameSessionManager {
         hintTasks: [],
         revealedPositions: new Set<number>(),
         turnScoreDeltas: {},
+        roundSummary: null,
       };
       this.games.set(room.roomId, active);
       this.schedulePhaseDeadline(room.roomId, active);
@@ -231,6 +234,12 @@ export class GameSessionManager {
     if (active.session.state.drawerPlayerId === playerId) {
       if (active.session.state.phase === "WORD_SELECTION") this.sendWordOptions(roomId, active, socketId);
       if (active.session.state.phase === "DRAWING") this.sendPrivateWord(roomId, active, socketId);
+    }
+    if (
+      (active.session.state.phase === "ROUND_RESULTS" || active.session.state.phase === "GAME_OVER")
+      && active.roundSummary
+    ) {
+      this.io.to(socketId).emit("game:round:summary", active.roundSummary);
     }
     return { ok: true, snapshot };
   }
@@ -359,6 +368,17 @@ export class GameSessionManager {
         return { ok: true, kind: "correct", message: correctMessage, points };
       }
 
+      if (containsWholeAnswer(normalized, normalizedSecret)) {
+        this.io.to(socketId).emit("game:guess:close", {
+          gameId: state.gameId,
+          stateVersion: state.stateVersion,
+          message: isDrawer
+            ? "Keep your secret word out of chat—let your drawing do the talking."
+            : "Send only your guess, not a sentence that contains the answer.",
+        });
+        return { ok: true, kind: "ignored" };
+      }
+
       if (!isDrawer && !alreadyGuessed && isCloseGuess(normalized, normalizedSecret)) {
         this.io.to(socketId).emit("game:guess:close", {
           gameId: state.gameId,
@@ -412,6 +432,7 @@ export class GameSessionManager {
     active.session = finishDrawing(active.session, this.now());
     this.broadcastState(roomId, active, "round-ended");
     this.emitRoundSummary(roomId, active, drawerPlayerId, correctWord, reason);
+    this.emitLeaderboard(roomId, active);
     this.schedulePhaseDeadline(roomId, active);
   }
 
@@ -422,7 +443,7 @@ export class GameSessionManager {
     correctWord: string | null,
     completionReason: "time_expired" | "everyone_guessed" | "drawer_disconnected" | "player_removed" | "skipped",
   ): void {
-    const payload = {
+    const payload: GameRoundSummaryEvent = {
       gameId: active.session.state.gameId,
       stateVersion: active.session.state.stateVersion,
       roundNumber: active.session.state.roundNumber,
@@ -434,6 +455,7 @@ export class GameSessionManager {
       scoreDeltas: { ...active.turnScoreDeltas },
       scores: { ...active.session.state.scores },
     };
+    active.roundSummary = payload;
     this.io.to(roomChannel(roomId)).emit("game:round:summary", payload);
   }
 
@@ -530,7 +552,9 @@ export class GameSessionManager {
     const active = this.games.get(roomId);
     if (!active || active.session.state.phase === "GAME_OVER") return;
     if (active.session.state.drawerPlayerId !== playerId) {
-      this.finishIfTooFewConnected(roomId, active);
+      if (!this.finishIfAllConnectedGuessersHaveGuessed(roomId, active)) {
+        this.finishIfTooFewConnected(roomId, active);
+      }
       return;
     }
 
@@ -554,6 +578,13 @@ export class GameSessionManager {
     }
     const snapshot = this.snapshot(active.session, active.revealedPositions);
     this.io.to(socketId).emit("game:snapshot", snapshot);
+    if (
+      (active.session.state.phase === "ROUND_RESULTS" || active.session.state.phase === "GAME_OVER")
+      && active.roundSummary
+    ) {
+      this.io.to(socketId).emit("game:round:summary", active.roundSummary);
+    }
+    this.emitLeaderboard(roomId, active);
     if (active.session.state.phase === "GAME_OVER") return;
     if (active.session.state.drawerPlayerId === playerId) {
       if (active.session.state.phase === "WORD_SELECTION") {
@@ -569,10 +600,13 @@ export class GameSessionManager {
     if (!active) return;
     if (!this.rooms.getRoomSnapshotByRoomId(roomId)) {
       active.clock.cancel();
+      this.cancelHintTasks(active);
       this.clearDrawerGraceTimer(roomId);
+      active.chat.clear();
       this.games.delete(roomId);
       return;
     }
+    active.chat.removePlayer(playerId);
     if (active.session.state.phase === "GAME_OVER") return;
 
     const wasDrawer = active.session.state.drawerPlayerId === playerId;
@@ -584,7 +618,7 @@ export class GameSessionManager {
     active.session = {
       ...active.session,
       state: removePlayerFromTurnOrder(active.session.state, playerId),
-      ...(wasDrawer ? { secretWord: active.session.secretWord } : {}),
+      ...(wasDrawer ? { secretWord: active.session.secretWord, wordChoices: [] } : {}),
     };
 
     const room = this.rooms.getRoomSnapshotByRoomId(roomId);
@@ -594,6 +628,19 @@ export class GameSessionManager {
 
     if (connected.length < 2) {
       if (wasDrawer && wasDrawing) {
+        const now = this.now();
+        active.session = {
+          ...active.session,
+          state: {
+            ...active.session.state,
+            phase: "ROUND_RESULTS",
+            phaseStartedAt: now,
+            phaseEndsAt: now,
+            stateVersion: active.session.state.stateVersion + 1,
+          },
+          wordChoices: [],
+        };
+        this.broadcastState(roomId, active, "round-ended");
         this.emitRoundSummary(roomId, active, previousDrawerId, previousSecretWord, "drawer_disconnected");
       }
       this.finishSession(roomId, active);
@@ -614,9 +661,12 @@ export class GameSessionManager {
       };
       this.broadcastState(roomId, active, "round-ended");
       if (wasDrawing) this.emitRoundSummary(roomId, active, previousDrawerId, previousSecretWord, "drawer_disconnected");
+      this.emitLeaderboard(roomId, active);
       this.schedulePhaseDeadline(roomId, active);
     } else {
+      if (wasDrawing && this.finishIfAllConnectedGuessersHaveGuessed(roomId, active)) return;
       this.broadcastState(roomId, active, "phase");
+      this.emitLeaderboard(roomId, active);
       this.schedulePhaseDeadline(roomId, active);
     }
   }
@@ -729,6 +779,7 @@ export class GameSessionManager {
       this.cancelHintTasks(active);
       active.revealedPositions.clear();
       active.turnScoreDeltas = {};
+      active.roundSummary = null;
       active.session = enterWordSelection(active.session, nextState, choices);
       this.schedulePhaseDeadline(roomId, active);
       this.broadcastState(roomId, active, "round-started");
@@ -760,6 +811,21 @@ export class GameSessionManager {
     };
     this.broadcastState(roomId, active, "round-ended");
     this.schedulePhaseDeadline(roomId, active);
+  }
+
+  private finishIfAllConnectedGuessersHaveGuessed(roomId: string, active: ActiveGame): boolean {
+    const state = active.session.state;
+    if (state.phase !== "DRAWING" || !state.drawerPlayerId) return false;
+    const room = this.rooms.getRoomSnapshotByRoomId(roomId);
+    const eligibleGuessers = room?.players.filter((player) =>
+      player.connectionStatus === "connected" && player.playerId !== state.drawerPlayerId,
+    ) ?? [];
+    if (
+      eligibleGuessers.length === 0
+      || !eligibleGuessers.every((player) => state.guessedPlayerIds.includes(player.playerId))
+    ) return false;
+    this.endDrawing(roomId, active, "everyone_guessed");
+    return true;
   }
 
   private finishIfTooFewConnected(roomId: string, active: ActiveGame): void {

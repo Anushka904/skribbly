@@ -61,6 +61,23 @@ export function editDistance(left: string, right: string): number {
 }
 
 /** Conservative close-guess matching; intentionally avoids fuzzy matches on short words. */
+/** Match the complete answer as a word/phrase in a chat sentence, not as a substring. */
+export function containsWholeAnswer(message: string, answer: string): boolean {
+  if (!answer) return false;
+  let searchFrom = 0;
+  while (searchFrom <= message.length - answer.length) {
+    const index = message.indexOf(answer, searchFrom);
+    if (index < 0) return false;
+    const before = Array.from(message.slice(0, index)).at(-1);
+    const after = Array.from(message.slice(index + answer.length))[0];
+    const isWordCharacter = (value: string | undefined) =>
+      value !== undefined && /[\p{L}\p{N}]/u.test(value);
+    if (!isWordCharacter(before) && !isWordCharacter(after)) return true;
+    searchFrom = index + 1;
+  }
+  return false;
+}
+
 export function isCloseGuess(guess: string, secret: string): boolean {
   const left = Array.from(guess);
   const right = Array.from(secret);

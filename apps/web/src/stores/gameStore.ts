@@ -69,15 +69,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
     state.snapshot?.gameId === gameId ? { leaderboard: [...leaderboard] } : state,
   ),
   setRoundSummary: (roundSummary) => set((state) =>
-    state.snapshot?.gameId === roundSummary.gameId ? { roundSummary } : state,
+    state.snapshot?.gameId === roundSummary.gameId
+      && state.snapshot.roundNumber === roundSummary.roundNumber
+      && state.snapshot.turnNumber === roundSummary.turnNumber
+      && (state.snapshot.phase === "ROUND_RESULTS" || state.snapshot.phase === "GAME_OVER")
+      ? { roundSummary }
+      : state,
   ),
   setSnapshot: (snapshot) => set((state) => {
     const sameGame = state.snapshot?.gameId === snapshot.gameId;
-    const sameTurn = sameGame && state.snapshot?.turnNumber === snapshot.turnNumber;
+    const sameTurn = sameGame
+      && state.snapshot?.roundNumber === snapshot.roundNumber
+      && state.snapshot?.turnNumber === snapshot.turnNumber;
     return {
       snapshot,
       wordChoices: sameGame && state.snapshot?.stateVersion === snapshot.stateVersion ? state.wordChoices : [],
-      privateWord: snapshot.phase === "DRAWING" && sameGame ? state.privateWord : null,
+      privateWord: snapshot.phase === "DRAWING" && sameTurn ? state.privateWord : null,
       chatMessages: sameGame ? state.chatMessages : [],
       leaderboard: sameGame ? state.leaderboard : [],
       roundSummary: sameTurn ? state.roundSummary : null,

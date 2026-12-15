@@ -205,7 +205,14 @@ export function connectSocket(): SkribblySocket {
     useGameStore.getState().setGuessFeedback(payload);
   });
   instance.on("game:guess:correct", (payload) => {
-    useGameStore.getState().setNotice(payload.nickname + " guessed correctly! +" + payload.points + " points");
+    const selfPlayerId = useRoomStore.getState().selfPlayerId;
+    if (payload.playerId === selfPlayerId) {
+      useGameStore.getState().setNotice("You guessed correctly! +" + payload.points + " points");
+    } else if (payload.drawerPlayerId === selfPlayerId) {
+      useGameStore.getState().setNotice(payload.nickname + " guessed correctly. +" + payload.drawerPoints + " drawer bonus!");
+    } else {
+      useGameStore.getState().setNotice(payload.nickname + " guessed correctly!");
+    }
   });
   instance.on("game:leaderboard:update", (payload) => {
     useGameStore.getState().setLeaderboard(payload.gameId, payload.entries);
