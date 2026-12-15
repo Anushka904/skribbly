@@ -60,8 +60,8 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
         return;
       }
 
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
       const active = document.activeElement;
       if (event.shiftKey && (active === first || !dialog.contains(active))) {
         event.preventDefault();
