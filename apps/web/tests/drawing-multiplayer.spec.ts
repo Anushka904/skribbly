@@ -153,8 +153,10 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
 
     // The following turn belongs to the second player. Exercise genuine touch
     // pointer events there, and verify the previous drawer has no controls.
+    await expect(guest.getByTestId("current-drawer")).toHaveText("TouchDrawer", { timeout: 30_000 });
+    await expect(host.getByTestId("current-drawer")).toHaveText("TouchDrawer");
+    await expect(invitee.getByTestId("current-drawer")).toHaveText("TouchDrawer");
     await expect(guest.getByTestId("game-stage")).toHaveAttribute("data-phase", "DRAWING", { timeout: 20_000 });
-    await expect(guest.getByTestId("current-drawer")).toHaveText("TouchDrawer");
     await expect(guest.getByLabel("Brush")).toBeVisible();
     await expect(host.getByLabel("Brush")).toHaveCount(0);
     await guest.setViewportSize({ width: 390, height: 844 });
