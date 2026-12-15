@@ -258,8 +258,18 @@ export class GameSessionManager {
       return { ok: false, error: { code: "GAME_NOT_IN_ROOM", message: "Your room connection is no longer active." } };
     }
 
-    const messageText = payload.message
-      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/gu, "")
+    const messageText = Array.from(payload.message)
+      .filter((character) => {
+        const codePoint = character.codePointAt(0) ?? 0;
+        return !(
+          codePoint <= 8
+          || codePoint === 11
+          || codePoint === 12
+          || (codePoint >= 14 && codePoint <= 31)
+          || codePoint === 127
+        );
+      })
+      .join("")
       .trim()
       .replace(/\s+/gu, " ");
     if (!messageText || Array.from(messageText).length > 200) {

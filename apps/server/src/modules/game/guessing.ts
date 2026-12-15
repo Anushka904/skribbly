@@ -9,7 +9,7 @@ const localeByLanguage: Record<GameLanguage, string> = {
 
 /** Normalize user input without removing Hindi vowel signs or other Indic marks. */
 export function normalizeGuess(value: string, language: GameLanguage): string {
-  let normalized = value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLocaleLowerCase(localeByLanguage[language]);
+  const normalized = value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLocaleLowerCase(localeByLanguage[language]);
   if (language === "hi") return normalized;
 
   const decomposed = Array.from(normalized.normalize("NFD"));

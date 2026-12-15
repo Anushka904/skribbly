@@ -125,6 +125,7 @@ export default function GamePage() {
         data-testid="game-stage"
       >
         {activeGame.phase === "WORD_SELECTION" ? (
+          <>
           <div className="game-phase-content">
             <span aria-hidden="true" className="phase-sticker phase-sticker--butter">✳</span>
             <span className="section-kicker">WORD SELECTION</span>
@@ -157,6 +158,7 @@ export default function GamePage() {
             <GameChatPanel gameId={activeGame.gameId} stateVersion={activeGame.stateVersion} disabled={false} />
             <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
           </div>
+          </>
         ) : null}
 
         {activeGame.phase === "DRAWING" ? (
@@ -217,6 +219,7 @@ export default function GamePage() {
         ) : null}
 
         {activeGame.phase === "ROUND_RESULTS" ? (
+          <>
           <div className="game-phase-content">
             <span aria-hidden="true" className="phase-sticker phase-sticker--mint">✓</span>
             <span className="section-kicker">TURN COMPLETE</span>
@@ -246,6 +249,7 @@ export default function GamePage() {
             <GameChatPanel gameId={activeGame.gameId} stateVersion={activeGame.stateVersion} disabled={false} />
             <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
           </div>
+          </>
         ) : null}
 
         {activeGame.phase === "GAME_OVER" ? (
