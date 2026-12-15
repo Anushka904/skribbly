@@ -4,6 +4,7 @@ import { loadConfig } from "./config/env.js";
 const config = loadConfig();
 const application = createApplicationServer({
   clientOrigin: config.clientOrigin,
+  allowDevelopmentLanOrigins: config.nodeEnv === "development",
   gameOptions: {
     wordSelectionMs: config.gameWordSelectionMs,
     roundResultsMs: config.gameRoundResultsMs,
