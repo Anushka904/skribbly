@@ -3,6 +3,9 @@ import type { Server } from "socket.io";
 import type {
   ClientToServerEvents,
   GameActionResult,
+  GameChatActionResult,
+  GameChatMessage,
+  GameChatSendRequest,
   GameErrorCode,
   GameSnapshot,
   ServerToClientEvents,
@@ -13,6 +16,8 @@ import {
   DEFAULT_WORD_SELECTION_MS,
   GameClock,
   WordManager,
+  applyScoreAwards,
+  calculateGuessPoints,
   assignFirstDrawer,
   assignNextDrawer,
   chooseSecretWord,
@@ -28,6 +33,8 @@ import {
   type ScheduledTask,
 } from "@skribbly/game-engine";
 import type { RoomManager } from "../rooms/RoomManager.js";
+import { GameChatManager } from "./GameChatManager.js";
+import { hintablePositions, isCloseGuess, maskSecretWord, normalizeGuess } from "./guessing.js";
 
 type GameServer = Server<ClientToServerEvents, ServerToClientEvents>;
 
@@ -46,6 +53,10 @@ export interface GameSessionManagerOptions {
 interface ActiveGame {
   session: GameSession;
   clock: GameClock;
+  chat: GameChatManager;
+  hintTasks: ScheduledTask[];
+  revealedPositions: Set<number>;
+  turnScoreDeltas: Record<string, number>;
 }
 
 function failure(code: GameErrorCode, message: string): GameActionResult {
@@ -142,7 +153,14 @@ export class GameSessionManager {
       }
 
       const session = enterWordSelection(initial, firstState, candidates);
-      const active: ActiveGame = { session, clock: new GameClock(this.scheduler) };
+      const active: ActiveGame = {
+        session,
+        clock: new GameClock(this.scheduler),
+        chat: new GameChatManager(this.now),
+        hintTasks: [],
+        revealedPositions: new Set<number>(),
+        turnScoreDeltas: {},
+      };
       this.games.set(room.roomId, active);
       this.schedulePhaseDeadline(room.roomId, active);
       this.broadcastState(room.roomId, active, "started");
@@ -192,7 +210,8 @@ export class GameSessionManager {
       this.schedulePhaseDeadline(roomId, active);
       this.broadcastState(roomId, active, "phase");
       this.sendPrivateWord(roomId, active);
-      return { ok: true, snapshot: this.snapshot(active.session) };
+      this.scheduleHints(roomId, active);
+      return { ok: true, snapshot: this.snapshot(active.session, active.revealedPositions) };
     } catch {
       return failure("INTERNAL_ERROR", "The word could not be selected.");
     }
@@ -207,13 +226,284 @@ export class GameSessionManager {
       return failure("GAME_NOT_FOUND", "This game session is no longer available.");
     }
 
-    const snapshot = this.snapshot(active.session);
+    const snapshot = this.snapshot(active.session, active.revealedPositions);
     this.io.to(socketId).emit("game:snapshot", snapshot);
     if (active.session.state.drawerPlayerId === playerId) {
       if (active.session.state.phase === "WORD_SELECTION") this.sendWordOptions(roomId, active, socketId);
       if (active.session.state.phase === "DRAWING") this.sendPrivateWord(roomId, active, socketId);
     }
     return { ok: true, snapshot };
+  }
+
+  submitChat(socketId: string, payload: GameChatSendRequest): GameChatActionResult {
+    const roomId = this.rooms.getRoomIdBySocket(socketId);
+    const playerId = this.rooms.getPlayerIdBySocket(socketId);
+    if (!roomId || !playerId) {
+      return { ok: false, error: { code: "GAME_NOT_IN_ROOM", message: "Join the game room before chatting." } };
+    }
+    const active = this.games.get(roomId);
+    if (!active || active.session.state.gameId !== payload.gameId) {
+      return { ok: false, error: { code: "GAME_NOT_FOUND", message: "This game is no longer active." } };
+    }
+    const state = active.session.state;
+    if (state.phase === "GAME_OVER") {
+      return { ok: false, error: { code: "GAME_NOT_ACTIVE", message: "This game has finished." } };
+    }
+    if (state.stateVersion !== payload.stateVersion) {
+      return { ok: false, error: { code: "GAME_STALE_STATE", message: "The game has moved on. Please retry." } };
+    }
+    const room = this.rooms.getRoomSnapshotByRoomId(roomId);
+    const player = room?.players.find((entry) => entry.playerId === playerId);
+    if (!room || !player || player.connectionStatus !== "connected") {
+      return { ok: false, error: { code: "GAME_NOT_IN_ROOM", message: "Your room connection is no longer active." } };
+    }
+
+    const messageText = payload.message
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/gu, "")
+      .trim()
+      .replace(/\s+/gu, " ");
+    if (!messageText || Array.from(messageText).length > 200) {
+      return { ok: false, error: { code: "GAME_CHAT_INVALID", message: "Messages must contain 1–200 characters." } };
+    }
+    const now = this.now();
+    if (!active.chat.allowMessage(playerId, now)) {
+      return { ok: false, error: { code: "GAME_CHAT_RATE_LIMITED", message: "You're sending messages too quickly. Try again in a moment." } };
+    }
+
+    if (state.phase === "DRAWING" && active.session.secretWord) {
+      const normalized = normalizeGuess(messageText, room.settings.language);
+      const normalizedSecret = normalizeGuess(active.session.secretWord, room.settings.language);
+      const isDrawer = state.drawerPlayerId === playerId;
+      const alreadyGuessed = state.guessedPlayerIds.includes(playerId);
+
+      if (normalized === normalizedSecret && (isDrawer || alreadyGuessed)) {
+        this.io.to(socketId).emit("game:guess:close", {
+          gameId: state.gameId,
+          stateVersion: state.stateVersion,
+          message: isDrawer ? "You're drawing this turn—keep your word secret!" : "You've already guessed this word!",
+        });
+        return { ok: true, kind: "ignored" };
+      }
+
+      if (normalized === normalizedSecret && !isDrawer && !alreadyGuessed) {
+        if (state.phaseEndsAt === null || now >= state.phaseEndsAt) {
+          this.endDrawing(roomId, active, "time_expired");
+          return { ok: true, kind: "ignored" };
+        }
+        const drawerPlayerId = state.drawerPlayerId;
+        if (!drawerPlayerId) return { ok: false, error: { code: "GAME_NOT_ACTIVE", message: "There is no active drawer." } };
+        const points = calculateGuessPoints(state.phaseEndsAt - now, active.session.drawingDurationMs);
+        const drawerPoints = 100;
+        active.session = {
+          ...active.session,
+          state: applyScoreAwards(active.session.state, [
+            { playerId, points, reason: "correct_guess" },
+            { playerId: drawerPlayerId, points: drawerPoints, reason: "drawer_reward" },
+          ], playerId),
+        };
+        active.turnScoreDeltas[playerId] = (active.turnScoreDeltas[playerId] ?? 0) + points;
+        active.turnScoreDeltas[drawerPlayerId] = (active.turnScoreDeltas[drawerPlayerId] ?? 0) + drawerPoints;
+
+        const correctMessage: GameChatMessage = {
+          messageId: randomUUID(),
+          gameId: state.gameId,
+          playerId,
+          nickname: player.nickname,
+          avatarId: player.avatarId,
+          kind: "correct_guess",
+          text: player.nickname + " guessed the word!",
+          createdAt: now,
+          points,
+        };
+        active.chat.append(correctMessage);
+        this.io.to(roomChannel(roomId)).emit("game:chat:message", correctMessage);
+
+        this.broadcastState(roomId, active, "phase");
+        const guessedCount = active.session.state.guessedPlayerIds.length;
+        const eligibleGuessers = room.players.filter((entry) =>
+          entry.connectionStatus === "connected" && entry.playerId !== drawerPlayerId,
+        );
+        this.io.to(roomChannel(roomId)).emit("game:guess:correct", {
+          gameId: state.gameId,
+          stateVersion: state.stateVersion,
+          playerId,
+          nickname: player.nickname,
+          points,
+          drawerPlayerId,
+          drawerPoints,
+          guessedCount,
+          eligibleGuesserCount: eligibleGuessers.length,
+          scores: { ...active.session.state.scores },
+        });
+        this.emitLeaderboard(roomId, active);
+
+        if (eligibleGuessers.length > 0 && eligibleGuessers.every((entry) =>
+          active.session.state.guessedPlayerIds.includes(entry.playerId),
+        )) {
+          this.endDrawing(roomId, active, "everyone_guessed");
+        }
+        return { ok: true, kind: "correct", message: correctMessage, points };
+      }
+
+      if (!isDrawer && !alreadyGuessed && isCloseGuess(normalized, normalizedSecret)) {
+        this.io.to(socketId).emit("game:guess:close", {
+          gameId: state.gameId,
+          stateVersion: state.stateVersion,
+          message: "You're very close!",
+        });
+        return { ok: true, kind: "close" };
+      }
+    }
+
+    const message: GameChatMessage = {
+      messageId: randomUUID(),
+      gameId: state.gameId,
+      playerId,
+      nickname: player.nickname,
+      avatarId: player.avatarId,
+      kind: "chat",
+      text: messageText,
+      createdAt: now,
+    };
+    active.chat.append(message);
+    this.io.to(roomChannel(roomId)).emit("game:chat:message", message);
+    return { ok: true, kind: "chat", message };
+  }
+
+  requestChatHistory(socketId: string, gameId: string): GameChatActionResult {
+    const roomId = this.rooms.getRoomIdBySocket(socketId);
+    const playerId = this.rooms.getPlayerIdBySocket(socketId);
+    if (!roomId || !playerId) {
+      return { ok: false, error: { code: "GAME_NOT_IN_ROOM", message: "Join the game room first." } };
+    }
+    const active = this.games.get(roomId);
+    if (!active || active.session.state.gameId !== gameId) {
+      return { ok: false, error: { code: "GAME_NOT_FOUND", message: "This game is no longer active." } };
+    }
+    const messages = active.chat.getHistory();
+    this.io.to(socketId).emit("game:chat:history", { gameId, messages });
+    return { ok: true, kind: "history", messages };
+  }
+
+  private endDrawing(
+    roomId: string,
+    active: ActiveGame,
+    reason: "time_expired" | "everyone_guessed" | "drawer_disconnected" | "player_removed" | "skipped",
+  ): void {
+    if (active.session.state.phase !== "DRAWING") return;
+    const drawerPlayerId = active.session.state.drawerPlayerId;
+    const correctWord = active.session.secretWord;
+    active.clock.cancel();
+    this.cancelHintTasks(active);
+    active.session = finishDrawing(active.session, this.now());
+    this.broadcastState(roomId, active, "round-ended");
+    this.emitRoundSummary(roomId, active, drawerPlayerId, correctWord, reason);
+    this.schedulePhaseDeadline(roomId, active);
+  }
+
+  private emitRoundSummary(
+    roomId: string,
+    active: ActiveGame,
+    drawerPlayerId: string | null,
+    correctWord: string | null,
+    completionReason: "time_expired" | "everyone_guessed" | "drawer_disconnected" | "player_removed" | "skipped",
+  ): void {
+    const payload = {
+      gameId: active.session.state.gameId,
+      stateVersion: active.session.state.stateVersion,
+      roundNumber: active.session.state.roundNumber,
+      turnNumber: active.session.state.turnNumber,
+      drawerPlayerId,
+      correctWord,
+      completionReason,
+      guessedPlayerIds: [...active.session.state.guessedPlayerIds],
+      scoreDeltas: { ...active.turnScoreDeltas },
+      scores: { ...active.session.state.scores },
+    };
+    this.io.to(roomChannel(roomId)).emit("game:round:summary", payload);
+  }
+
+  private cancelHintTasks(active: ActiveGame): void {
+    for (const task of active.hintTasks) task.cancel();
+    active.hintTasks = [];
+  }
+
+  private scheduleHints(roomId: string, active: ActiveGame): void {
+    this.cancelHintTasks(active);
+    const room = this.rooms.getRoomSnapshotByRoomId(roomId);
+    const count = Math.max(0, Math.min(5, room?.settings.hints ?? 0));
+    if (
+      count === 0
+      || active.session.state.phase !== "DRAWING"
+      || active.session.state.turnMode !== "normal"
+      || !active.session.secretWord
+      || active.session.state.phaseStartedAt === null
+    ) return;
+
+    const version = active.session.state.stateVersion;
+    const duration = active.session.drawingDurationMs;
+    for (let index = 0; index < count; index += 1) {
+      const delay = Math.floor(duration * (index + 1) / (count + 1));
+      const task = this.scheduler.schedule(() => {
+        const current = this.games.get(roomId);
+        if (
+          current !== active
+          || current.session.state.phase !== "DRAWING"
+          || current.session.state.stateVersion !== version
+          || current.session.state.phaseEndsAt === null
+          || this.now() >= current.session.state.phaseEndsAt
+          || !current.session.secretWord
+        ) return;
+
+        const available = hintablePositions(current.session.secretWord)
+          .filter((position) => !current.revealedPositions.has(position));
+        if (available.length === 0) return;
+        const selected = available[Math.min(available.length - 1, Math.floor(this.random() * available.length))]!;
+        current.revealedPositions.add(selected);
+        const maskedWord = maskSecretWord(current.session.secretWord, current.revealedPositions);
+        const snapshot = this.snapshot(current.session, current.revealedPositions);
+        this.io.to(roomChannel(roomId)).emit("game:snapshot", snapshot);
+        this.io.to(roomChannel(roomId)).emit("game:hint:revealed", {
+          gameId: current.session.state.gameId,
+          stateVersion: current.session.state.stateVersion,
+          maskedWord,
+          revealedCount: current.revealedPositions.size,
+          hintsRemaining: Math.max(0, count - current.revealedPositions.size),
+        });
+      }, delay);
+      active.hintTasks.push(task);
+    }
+  }
+
+  private emitLeaderboard(roomId: string, active: ActiveGame): void {
+    const room = this.rooms.getRoomSnapshotByRoomId(roomId);
+    if (!room) return;
+    const ordered = room.players
+      .filter((player) => Object.hasOwn(active.session.state.scores, player.playerId))
+      .sort((left, right) =>
+        (active.session.state.scores[right.playerId] ?? 0) - (active.session.state.scores[left.playerId] ?? 0)
+        || left.joinedAt - right.joinedAt,
+      );
+    let rank = 0;
+    let priorScore: number | null = null;
+    const entries = ordered.map((player, index) => {
+      const score = active.session.state.scores[player.playerId] ?? 0;
+      if (priorScore !== score) rank = index + 1;
+      priorScore = score;
+      return {
+        playerId: player.playerId,
+        nickname: player.nickname,
+        avatarId: player.avatarId,
+        score,
+        rank,
+        guessedCorrectly: active.session.state.guessedPlayerIds.includes(player.playerId),
+        isDrawer: active.session.state.drawerPlayerId === player.playerId,
+      };
+    });
+    this.io.to(roomChannel(roomId)).emit("game:leaderboard:update", {
+      gameId: active.session.state.gameId,
+      entries,
+    });
   }
 
   onPlayerDisconnected(roomId: string, playerId: string): void {
@@ -266,7 +556,11 @@ export class GameSessionManager {
     if (active.session.state.phase === "GAME_OVER") return;
 
     const wasDrawer = active.session.state.drawerPlayerId === playerId;
+    const wasDrawing = active.session.state.phase === "DRAWING";
+    const previousDrawerId = active.session.state.drawerPlayerId;
+    const previousSecretWord = active.session.secretWord;
     active.clock.cancel();
+    if (wasDrawer) this.cancelHintTasks(active);
     active.session = {
       ...active.session,
       state: removePlayerFromTurnOrder(active.session.state, playerId),
@@ -296,6 +590,7 @@ export class GameSessionManager {
         },
       };
       this.broadcastState(roomId, active, "round-ended");
+      if (wasDrawing) this.emitRoundSummary(roomId, active, previousDrawerId, previousSecretWord, "drawer_disconnected");
       this.schedulePhaseDeadline(roomId, active);
     } else {
       this.broadcastState(roomId, active, "phase");
@@ -304,7 +599,11 @@ export class GameSessionManager {
   }
 
   dispose(): void {
-    for (const active of this.games.values()) active.clock.cancel();
+    for (const active of this.games.values()) {
+      active.clock.cancel();
+      this.cancelHintTasks(active);
+      active.chat.clear();
+    }
     for (const task of this.drawerGraceTimers.values()) task.cancel();
     this.drawerGraceTimers.clear();
     this.games.clear();
@@ -312,11 +611,15 @@ export class GameSessionManager {
 
   getPublicSnapshot(roomId: string): GameSnapshot | null {
     const active = this.games.get(roomId);
-    return active ? this.snapshot(active.session) : null;
+    return active ? this.snapshot(active.session, active.revealedPositions) : null;
   }
 
-  private snapshot(session: GameSession): GameSnapshot {
-    return toPublicGameSnapshot(session.state, session.secretWord);
+  private snapshot(session: GameSession, revealedPositions: ReadonlySet<number> = new Set()): GameSnapshot {
+    const snapshot = toPublicGameSnapshot(session.state, session.secretWord);
+    if (session.state.phase === "DRAWING" && session.secretWord) {
+      snapshot.maskedWord = maskSecretWord(session.secretWord, revealedPositions);
+    }
+    return snapshot;
   }
 
   private schedulePhaseDeadline(roomId: string, active: ActiveGame): void {
@@ -353,13 +656,11 @@ export class GameSessionManager {
         this.schedulePhaseDeadline(roomId, active);
         this.broadcastState(roomId, active, "phase");
         this.sendPrivateWord(roomId, active);
+        this.scheduleHints(roomId, active);
         break;
       }
       case "DRAWING":
-        active.clock.cancel();
-        active.session = finishDrawing(active.session, now);
-        this.broadcastState(roomId, active, "round-ended");
-        this.schedulePhaseDeadline(roomId, active);
+        this.endDrawing(roomId, active, "time_expired");
         break;
       case "ROUND_RESULTS":
         this.advanceToNextDrawer(roomId, active);
@@ -402,6 +703,9 @@ export class GameSessionManager {
         this.finishSession(roomId, active);
         return;
       }
+      this.cancelHintTasks(active);
+      active.revealedPositions.clear();
+      active.turnScoreDeltas = {};
       active.session = enterWordSelection(active.session, nextState, choices);
       this.schedulePhaseDeadline(roomId, active);
       this.broadcastState(roomId, active, "round-started");
@@ -413,6 +717,11 @@ export class GameSessionManager {
 
   private skipDisconnectedDrawer(roomId: string, active: ActiveGame): void {
     if (active.session.state.phase === "GAME_OVER") return;
+    if (active.session.state.phase === "DRAWING") {
+      this.endDrawing(roomId, active, "drawer_disconnected");
+      return;
+    }
+    this.cancelHintTasks(active);
     active.clock.cancel();
     active.session = {
       ...active.session,
@@ -438,6 +747,7 @@ export class GameSessionManager {
 
   private finishSession(roomId: string, active: ActiveGame, stampNow = true): void {
     active.clock.cancel();
+    this.cancelHintTasks(active);
     this.clearDrawerGraceTimer(roomId);
     if (stampNow) {
       active.session = {
@@ -449,6 +759,7 @@ export class GameSessionManager {
     const snapshot = this.snapshot(active.session);
     this.io.to(roomChannel(roomId)).emit("game:snapshot", snapshot);
     this.io.to(roomChannel(roomId)).emit("game:finished", snapshot);
+    this.emitLeaderboard(roomId, active);
     this.emitPhaseAndTurn(roomId, active.session);
     this.onStateChanged?.(roomId, snapshot);
   }
