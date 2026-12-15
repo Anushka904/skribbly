@@ -22,7 +22,10 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
   const reduceMotion = Boolean(useReducedMotion());
   const dialogRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
