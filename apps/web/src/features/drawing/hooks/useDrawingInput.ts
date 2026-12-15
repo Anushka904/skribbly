@@ -54,8 +54,10 @@ export function useDrawingInput({
     active.failed = true;
     if (activeRef.current === active) activeRef.current = null;
     finishingRef.current = false;
-    useDrawingStore.getState().setInputActive(false);
-    useDrawingStore.getState().setError(message);
+    const current = useDrawingStore.getState();
+    if (current.gameId !== gameId || current.stateVersion !== stateVersion) return;
+    current.setInputActive(false);
+    current.setError(message);
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d");
     if (canvas && context) context.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
@@ -100,7 +102,7 @@ export function useDrawingInput({
         sequence: result.sequence,
         type: "stroke:start",
         stroke: result.stroke,
-      });
+      }, gameId, stateVersion);
       if (!applied) await requestHistory();
     });
   }, [gameId, stateVersion, requestHistory]);
@@ -129,7 +131,7 @@ export function useDrawingInput({
         strokeId: active.strokeId,
         batchIndex,
         points,
-      })) {
+      }, gameId, stateVersion)) {
         await requestHistory();
       }
     }).catch((error: unknown) => {
@@ -170,10 +172,9 @@ export function useDrawingInput({
 
   const finish = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
     const active = activeRef.current;
-    if (!active || active.pointerId !== event.pointerId) return;
+    if (!active || active.pointerId !== event.pointerId || finishingRef.current) return;
     event.preventDefault();
     addPoint(active, pointFromEvent(event));
-    activeRef.current = null;
     finishingRef.current = true;
     try {
       if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
@@ -197,14 +198,18 @@ export function useDrawingInput({
         sequence: result.sequence,
         type: "stroke:end",
         strokeId: active.strokeId,
-      })) {
+      }, gameId, stateVersion)) {
         await requestHistory();
       }
     }).catch((error: unknown) => {
       failStroke(active, error instanceof Error ? error.message : "The stroke could not be completed.");
     }).finally(() => {
       finishingRef.current = false;
-      useDrawingStore.getState().setInputActive(false);
+      const current = useDrawingStore.getState();
+      if (current.gameId === gameId && current.stateVersion === stateVersion) {
+        current.setInputActive(false);
+      }
+      if (activeRef.current === active) activeRef.current = null;
       const canvas = canvasRef.current;
       const context = canvas?.getContext("2d");
       if (canvas && context) context.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
@@ -212,9 +217,16 @@ export function useDrawingInput({
   }, [addPoint, canvasRef, failStroke, flushPoints, gameId, pointFromEvent, requestHistory, stateVersion]);
 
   const onPointerDown = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (!canDraw || activeRef.current || finishingRef.current || event.button !== 0) return;
-    event.preventDefault();
     const settings = useDrawingStore.getState();
+    if (
+      !canDraw
+      || settings.inputActive
+      || settings.commandPending
+      || activeRef.current
+      || finishingRef.current
+      || event.button !== 0
+    ) return;
+    event.preventDefault();
     const point = pointFromEvent(event);
     const active: ActiveInput = {
       pointerId: event.pointerId,
@@ -239,7 +251,16 @@ export function useDrawingInput({
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d");
     if (canvas && context) {
-      drawPreviewSegment(context, null, point, active.width, active.color, active.tool, canvas.clientWidth, canvas.clientHeight);
+      drawPreviewSegment(
+        context,
+        null,
+        point,
+        active.width,
+        active.tool === "eraser" ? "#FFFEFA" : active.color,
+        active.tool === "eraser" ? "brush" : active.tool,
+        canvas.clientWidth,
+        canvas.clientHeight,
+      );
     }
     void sendStart(active, point).catch((error: unknown) => {
       failStroke(active, error instanceof Error ? error.message : "The stroke could not be started.");
@@ -248,7 +269,7 @@ export function useDrawingInput({
 
   const onPointerMove = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
     const active = activeRef.current;
-    if (!active || active.pointerId !== event.pointerId) return;
+    if (!active || active.pointerId !== event.pointerId || finishingRef.current) return;
     event.preventDefault();
     addPoint(active, pointFromEvent(event));
   }, [addPoint, pointFromEvent]);
@@ -288,10 +309,40 @@ export function useDrawingInput({
     }
   }, [canDraw, canvasRef, requestHistory]);
 
+  const cancelActive = useCallback(async () => {
+    const active = activeRef.current;
+    if (!active) return;
+
+    // Keep the canvas locked until every already-sent request settles. The
+    // authoritative clear that follows will cancel any accepted partial stroke.
+    active.failed = true;
+    activeRef.current = null;
+    finishingRef.current = true;
+    const current = useDrawingStore.getState();
+    if (current.gameId === gameId && current.stateVersion === stateVersion) {
+      current.setInputActive(false);
+    }
+
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+    if (canvas && context) {
+      try {
+        if (canvas.hasPointerCapture(active.pointerId)) canvas.releasePointerCapture(active.pointerId);
+      } catch {
+        // The pointer may already have been released by the browser.
+      }
+      context.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+    }
+
+    await active.queue.drain();
+    finishingRef.current = false;
+  }, [canvasRef, gameId, stateVersion]);
+
   return {
     onPointerDown,
     onPointerMove,
     onPointerUp,
     onPointerCancel,
+    cancelActive,
   };
 }

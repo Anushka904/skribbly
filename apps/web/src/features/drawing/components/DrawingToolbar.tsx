@@ -39,7 +39,8 @@ export function DrawingToolbar({ undo, clear, disabled }: DrawingToolbarProps) {
   const inputActive = useDrawingStore((state) => state.inputActive);
   const commandPending = useDrawingStore((state) => state.commandPending);
   const error = useDrawingStore((state) => state.error);
-  const busy = disabled || inputActive || commandPending;
+  const undoDisabled = disabled || inputActive || commandPending || strokes.length === 0;
+  const clearDisabled = disabled || commandPending || (strokes.length === 0 && !inputActive);
 
   return (
     <div className="drawing-toolbar" aria-label="Drawing tools">
@@ -118,10 +119,10 @@ export function DrawingToolbar({ undo, clear, disabled }: DrawingToolbarProps) {
       <div className="drawing-toolbar__divider" aria-hidden="true" />
 
       <div className="drawing-history-tools">
-        <button type="button" title="Undo last stroke" aria-label="Undo" disabled={busy || strokes.length === 0} onClick={() => void undo()}>
+        <button type="button" title="Undo last stroke" aria-label="Undo" disabled={undoDisabled} onClick={() => void undo()}>
           ↶ <span>Undo</span>
         </button>
-        <button type="button" title="Clear the board" aria-label="Clear canvas" disabled={busy || strokes.length === 0} onClick={() => void clear()}>
+        <button type="button" title="Clear the board" aria-label="Clear canvas" disabled={clearDisabled} onClick={() => void clear()}>
           ⌫ <span>Clear</span>
         </button>
       </div>

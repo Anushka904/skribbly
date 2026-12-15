@@ -25,7 +25,15 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
   const operations = useDrawingStore((state) => state.operations);
   const sequence = useDrawingStore((state) => state.sequence);
   const syncStatus = useDrawingStore((state) => state.syncStatus);
+  const sessionGameId = useDrawingStore((state) => state.gameId);
+  const sessionStateVersion = useDrawingStore((state) => state.stateVersion);
+  const historyReady = useDrawingStore((state) => state.historyReady);
   const tool = useDrawingStore((state) => state.tool);
+  const inputEnabled = canDraw
+    && historyReady
+    && sessionGameId === gameId
+    && sessionStateVersion === stateVersion
+    && syncStatus === "synced";
   const { undo, clear, requestHistory } = useDrawingSocket(gameId, stateVersion);
 
   useEffect(() => {
@@ -116,11 +124,16 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
     canvasRef: previewCanvasRef,
     gameId,
     stateVersion,
-    canDraw,
+    canDraw: inputEnabled,
     requestHistory,
     viewportWidth: viewport.width,
     viewportHeight: viewport.height,
   });
+
+  const clearBoard = async () => {
+    await input.cancelActive();
+    await clear();
+  };
 
   return (
     <section className="drawing-play-area" aria-label="Multiplayer drawing board">
@@ -130,27 +143,27 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
           <span aria-hidden="true" />{syncStatus === "synced" ? "In sync" : syncStatus === "syncing" ? "Restoring board" : syncStatus === "recovering" ? "Catching up" : syncStatus === "error" ? "Sync issue" : "Connecting"}
         </span>
       </div>
-      <div className={"drawing-board" + (canDraw ? " is-drawable" : "")} ref={boardRef}>
+      <div className={"drawing-board" + (inputEnabled ? " is-drawable" : "")} ref={boardRef}>
         <canvas ref={baseCanvasRef} className="drawing-board__ink" aria-hidden="true" />
         <canvas
           ref={previewCanvasRef}
           className={"drawing-board__input is-" + tool}
           data-testid="drawing-canvas"
-          aria-label={canDraw ? "Drawing canvas. Use pointer or touch to draw." : "Live drawing canvas, view only."}
-          aria-disabled={!canDraw}
+          aria-label={inputEnabled ? "Drawing canvas. Use pointer or touch to draw." : "Live drawing canvas, view only."}
+          aria-disabled={!inputEnabled}
           onPointerDown={input.onPointerDown}
           onPointerMove={input.onPointerMove}
           onPointerUp={input.onPointerUp}
           onPointerCancel={input.onPointerCancel}
         />
-        {!canDraw ? <div className="drawing-board__view-only"><span aria-hidden="true">✎</span> Watch the drawing come to life</div> : null}
+        {!inputEnabled ? <div className="drawing-board__view-only"><span aria-hidden="true">✎</span>{canDraw ? "Restoring the shared board…" : "Watch the drawing come to life"}</div> : null}
       </div>
       <div className="drawing-board-caption">
         <span>{canDraw ? "Your turn — make it a good one." : "Every stroke is shared live with the room."}</span>
         <span data-testid="drawing-sequence">SYNC #{sequence}</span>
       </div>
       {canDraw ? (
-        <DrawingToolbar undo={undo} clear={clear} disabled={syncStatus !== "synced"} />
+        <DrawingToolbar undo={undo} clear={clearBoard} disabled={!inputEnabled} />
       ) : (
         <div className="drawing-guessing-note"><span aria-hidden="true">👀</span> The pen is with the drawer. Your turn to observe.</div>
       )}

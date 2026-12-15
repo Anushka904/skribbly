@@ -17,6 +17,11 @@ function isSuccess(result: DrawingActionResult): result is Extract<DrawingAction
   return result.ok;
 }
 
+function isCurrentDrawingSession(gameId: string, stateVersion: number): boolean {
+  const current = useDrawingStore.getState();
+  return current.gameId === gameId && current.stateVersion === stateVersion;
+}
+
 export function useDrawingSocket(gameId: string, stateVersion: number) {
   const pendingRef = useRef(new Map<number, DrawingOperation>());
   const requestRef = useRef<(() => Promise<void>) | null>(null);
@@ -34,6 +39,7 @@ export function useDrawingSocket(gameId: string, stateVersion: number) {
 
     let disposed = false;
     let requestInFlight = false;
+    const isCurrentSession = () => isCurrentDrawingSession(gameId, stateVersion);
 
     const drain = () => {
       const current = useDrawingStore.getState();
@@ -72,6 +78,7 @@ export function useDrawingSocket(gameId: string, stateVersion: number) {
       useDrawingStore.getState().setSyncStatus("syncing");
       try {
         const result = await socket.timeout(8_000).emitWithAck("drawing:history:request", { gameId });
+        if (!isCurrentDrawingSession(gameId, stateVersion)) return;
         if (!result.ok) {
           useDrawingStore.getState().setSyncStatus("error");
           useDrawingStore.getState().setError(result.error.message);
@@ -79,8 +86,10 @@ export function useDrawingSocket(gameId: string, stateVersion: number) {
           acceptSnapshot(result.history);
         }
       } catch {
-        useDrawingStore.getState().setSyncStatus("error");
-        useDrawingStore.getState().setError("Could not restore the drawing. Reconnecting will retry.");
+        if (isCurrentSession()) {
+          useDrawingStore.getState().setSyncStatus("error");
+          useDrawingStore.getState().setError("Could not restore the drawing. Reconnecting will retry.");
+        }
       } finally {
         requestInFlight = false;
         if (!disposed && pendingRef.current.size > 0) drain();
@@ -180,6 +189,7 @@ export function useDrawingSocket(gameId: string, stateVersion: number) {
     state.setError(null);
     try {
       const result = await socket.timeout(8_000).emitWithAck("drawing:undo", { gameId, stateVersion });
+      if (!isCurrentDrawingSession(gameId, stateVersion)) return;
       if (!isSuccess(result)) {
         useDrawingStore.getState().setError(result.error.message);
         return;
@@ -188,18 +198,22 @@ export function useDrawingSocket(gameId: string, stateVersion: number) {
         sequence: result.sequence,
         type: "undo",
         targetStrokeId: result.targetStrokeId,
-      })) await requestHistory();
+      }, gameId, stateVersion)) await requestHistory();
     } catch {
-      useDrawingStore.getState().setError("Undo could not be confirmed. Restoring the board…");
-      await requestHistory();
+      if (isCurrentDrawingSession(gameId, stateVersion)) {
+        useDrawingStore.getState().setError("Undo could not be confirmed. Restoring the board…");
+        await requestHistory();
+      }
     } finally {
-      useDrawingStore.getState().setCommandPending(false);
+      if (isCurrentDrawingSession(gameId, stateVersion)) {
+        useDrawingStore.getState().setCommandPending(false);
+      }
     }
   }, [gameId, stateVersion, requestHistory]);
 
   const clear = useCallback(async () => {
     const state = useDrawingStore.getState();
-    if (!state.canDraw || state.inputActive || state.commandPending || state.strokes.length === 0) return;
+    if (!state.canDraw || state.commandPending || state.strokes.length === 0) return;
     const socket = getSocket();
     if (!socket?.connected) {
       state.setError("You are disconnected. Reconnect before clearing.");
@@ -209,18 +223,26 @@ export function useDrawingSocket(gameId: string, stateVersion: number) {
     state.setError(null);
     try {
       const result = await socket.timeout(8_000).emitWithAck("drawing:clear", { gameId, stateVersion });
+      if (useDrawingStore.getState().gameId !== gameId || useDrawingStore.getState().stateVersion !== stateVersion) return;
       if (!isSuccess(result)) {
         useDrawingStore.getState().setError(result.error.message);
         return;
       }
-      if (!useDrawingStore.getState().applyOperation({ sequence: result.sequence, type: "clear" })) {
+      if (!useDrawingStore.getState().applyOperation({
+        sequence: result.sequence,
+        type: "clear",
+      }, gameId, stateVersion)) {
         await requestHistory();
       }
     } catch {
-      useDrawingStore.getState().setError("Clear could not be confirmed. Restoring the board…");
-      await requestHistory();
+      if (isCurrentDrawingSession(gameId, stateVersion)) {
+        useDrawingStore.getState().setError("Clear could not be confirmed. Restoring the board…");
+        await requestHistory();
+      }
     } finally {
-      useDrawingStore.getState().setCommandPending(false);
+      if (isCurrentDrawingSession(gameId, stateVersion)) {
+        useDrawingStore.getState().setCommandPending(false);
+      }
     }
   }, [gameId, stateVersion, requestHistory]);
 

@@ -145,7 +145,7 @@ The server maintains one drawing session per active game turn. The current drawe
 
 Undo removes the most recent completed visible stroke. Clear removes all visible strokes and creates a non-undoable history barrier. Incomplete strokes are discarded on drawer disconnect or turn end. Reconnecting members receive a per-turn history snapshot with visible strokes, ordered operations and a sequence boundary.
 
-See [docs/drawing-protocol.md](docs/drawing-protocol.md) for the protocol, limits, replay model and reconnection ordering. The Phase 4.2 browser implementation lives in `apps/web/src/features/drawing` and includes a small Zustand store, pointer input hook, serialized request queue, canvas renderer, accessible tool controls and history recovery. The React canvas and toolbar are deliberately deferred to Phase 4.2.
+See [docs/drawing-protocol.md](docs/drawing-protocol.md) for the protocol, limits, replay model and reconnection ordering. The Phase 4.2 browser implementation lives in `apps/web/src/features/drawing` and includes a small Zustand store, pointer input hook, serialized request queue, canvas renderer, accessible tool controls and history recovery.
 
 ## Quality checks
 

@@ -67,46 +67,23 @@ export function drawStroke(
 ): void {
   if (stroke.points.length === 0) return;
 
-  const baseWidth = normalizedWidthToPixels(stroke.width, canvasWidth, canvasHeight);
-  const points = stroke.points;
-  context.save();
-  context.globalCompositeOperation = stroke.tool === "eraser" ? "destination-out" : "source-over";
-  context.strokeStyle = stroke.color;
-  context.fillStyle = stroke.color;
-  context.lineCap = "round";
-  context.lineJoin = "round";
-
-  if (points.length === 1) {
-    const point = points[0]!;
-    const radius = Math.max(0.75, baseWidth * pressureOf(point) / 2);
-    context.beginPath();
-    context.arc(point.x * canvasWidth, point.y * canvasHeight, radius, 0, Math.PI * 2);
-    context.fill();
-    context.restore();
-    return;
+  // Full snapshot replay and live incremental painting deliberately share the
+  // exact same segment routine. A refreshed client therefore reconstructs the
+  // same path shape as clients that observed each accepted point batch live.
+  let previous: DrawingPoint | null = null;
+  for (const point of stroke.points) {
+    drawPreviewSegment(
+      context,
+      previous,
+      point,
+      stroke.width,
+      stroke.color,
+      stroke.tool,
+      canvasWidth,
+      canvasHeight,
+    );
+    previous = point;
   }
-
-  for (let index = 1; index < points.length; index += 1) {
-    const previous = points[index - 1]!;
-    const current = points[index]!;
-    const previousX = previous.x * canvasWidth;
-    const previousY = previous.y * canvasHeight;
-    const currentX = current.x * canvasWidth;
-    const currentY = current.y * canvasHeight;
-    context.lineWidth = Math.max(0.75, baseWidth * (pressureOf(previous) + pressureOf(current)) / 2);
-    context.beginPath();
-    context.moveTo(previousX, previousY);
-    if (index < points.length - 1) {
-      const next = points[index + 1]!;
-      const midpointX = (currentX + next.x * canvasWidth) / 2;
-      const midpointY = (currentY + next.y * canvasHeight) / 2;
-      context.quadraticCurveTo(currentX, currentY, midpointX, midpointY);
-    } else {
-      context.lineTo(currentX, currentY);
-    }
-    context.stroke();
-  }
-  context.restore();
 }
 
 export function resizeHiDpiCanvas(

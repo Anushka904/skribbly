@@ -27,7 +27,11 @@ interface DrawingState {
   error: string | null;
   beginSession: (gameId: string, stateVersion: number) => void;
   applySnapshot: (snapshot: DrawingHistorySnapshot) => boolean;
-  applyOperation: (operation: DrawingOperation) => boolean;
+  applyOperation: (
+    operation: DrawingOperation,
+    expectedGameId?: string,
+    expectedStateVersion?: number,
+  ) => boolean;
   setTool: (tool: DrawingTool) => void;
   setColor: (color: string) => void;
   setWidth: (width: number) => void;
@@ -107,8 +111,14 @@ export const useDrawingStore = create<DrawingState>((set, get) => ({
     }
   },
 
-  applyOperation: (operation) => {
+  applyOperation: (operation, expectedGameId, expectedStateVersion) => {
     const current = get();
+    // Late acknowledgements from a previous turn must never enter the next
+    // turn's store, even when both turns happen to use sequence number one.
+    if (
+      expectedGameId !== undefined
+      && (current.gameId !== expectedGameId || current.stateVersion !== expectedStateVersion)
+    ) return true;
     if (operation.sequence <= current.sequence) return true;
     if (operation.sequence !== current.sequence + 1 || !current.historyReady) {
       set({ syncStatus: "recovering" });
