@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
 import { HostControls } from "@/features/rooms/components/HostControls";
@@ -38,22 +39,25 @@ export default function LobbyPage() {
   }
 
   async function handleLeave() {
+    if (submitting) return;
     const result = await leaveRoom();
     if (result.ok) navigate("/");
   }
 
   async function handleKick(playerId: string) {
+    if (submitting) return;
     const target = snapshot?.players.find((player) => player.playerId === playerId);
     if (!target || !window.confirm("Remove " + target.nickname + " from this room?")) return;
     await kickRoomPlayer(playerId);
   }
 
   async function handleReady() {
-    if (!self) return;
+    if (!self || submitting) return;
     await setRoomReady(!self.ready);
   }
 
   async function handleStartGame() {
+    if (!canStartGame) return;
     await startGame();
   }
 
@@ -134,6 +138,7 @@ export default function LobbyPage() {
             <RoomSettingsPanel
               isHost={isHost}
               onUpdate={(patch) => void updateRoomSettings(patch)}
+              pending={submitting}
               settings={snapshot.settings}
             />
           </div>
@@ -182,23 +187,15 @@ export default function LobbyPage() {
       </div>
 
       {leaving ? (
-        <div className="modal-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setLeaving(false);
-        }}>
-          <section aria-labelledby="leave-room-title" aria-modal="true" className="modal" role="dialog">
-            <div className="modal__header">
-              <h2 id="leave-room-title">Leaving the room?</h2>
-              <button aria-label="Close dialog" className="icon-button" onClick={() => setLeaving(false)} type="button">×</button>
-            </div>
-            <div className="modal__content">
-              <p className="room-modal-copy">You'll leave this doodle crew. The room can keep going without you.</p>
-              <div className="room-modal-actions">
-                <Button onClick={() => setLeaving(false)} variant="quiet">Stay here</Button>
-                <Button onClick={() => void handleLeave()} variant="primary">Leave room</Button>
-              </div>
-            </div>
-          </section>
-        </div>
+        <Modal open title="Leaving the room?" onClose={() => setLeaving(false)}>
+          <p className="room-modal-copy">You'll leave this doodle crew. The room can keep going without you.</p>
+          <div className="room-modal-actions">
+            <Button disabled={submitting} onClick={() => setLeaving(false)} variant="quiet">Stay here</Button>
+            <Button disabled={submitting} onClick={() => void handleLeave()} variant="primary">
+              {submitting ? "Leaving..." : "Leave room"}
+            </Button>
+          </div>
+        </Modal>
       ) : null}
     </main>
   );
