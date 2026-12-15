@@ -1,19 +1,28 @@
 import type { Server, Socket } from "socket.io";
-import type { ClientToServerEvents, ErrorPayload, RoomErrorCode, RoomSnapshot, ServerToClientEvents } from "@skribbly/contracts";
+import type {
+  ClientToServerEvents,
+  ErrorPayload,
+  GameActionAcknowledgement,
+  RoomErrorCode,
+  RoomSnapshot,
+  ServerToClientEvents,
+} from "@skribbly/contracts";
 import {
+  chooseGameWordRequestSchema,
   createRoomRequestSchema,
   joinRoomRequestSchema,
   kickPlayerRequestSchema,
   readyRequestSchema,
+  requestGameStateSchema,
   updateRoomSettingsRequestSchema,
   type RoomActionAcknowledgement,
 } from "@skribbly/contracts";
+import { GameSessionManager, type GameSessionManagerOptions } from "../../modules/game/GameSessionManager.js";
 import { RoomManager } from "../../modules/rooms/RoomManager.js";
 import { registerPingHandler } from "./pingHandler.js";
 
 type SkribblyServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type SkribblySocket = Socket<ClientToServerEvents, ServerToClientEvents>;
-
 
 function socketRoom(roomId: string): string {
   return "room:" + roomId;
@@ -47,12 +56,14 @@ function emitRoomSnapshot(io: SkribblyServer, roomId: string, snapshot: RoomSnap
 
 export interface RoomSocketRuntime {
   roomManager: RoomManager;
+  gameSessionManager: GameSessionManager;
   dispose: () => void;
 }
 
 export interface RoomSocketOptions {
   hostReconnectGraceMs?: number;
   playerReconnectGraceMs?: number;
+  gameOptions?: GameSessionManagerOptions;
 }
 
 export function registerSocketHandlers(
@@ -62,6 +73,7 @@ export function registerSocketHandlers(
   const hostReconnectGraceMs = options.hostReconnectGraceMs ?? 20_000;
   const playerReconnectGraceMs = options.playerReconnectGraceMs ?? 60_000;
   const rooms = new RoomManager();
+  const games = new GameSessionManager(io, rooms, options.gameOptions);
   const hostTransferTimers = new Map<string, NodeJS.Timeout>();
   const playerCleanupTimers = new Map<string, NodeJS.Timeout>();
 
@@ -92,13 +104,14 @@ export function registerSocketHandlers(
           previousSocket.disconnect(true);
         }
 
-        awaitJoin(socket, resumed.roomId);
+        void socket.join(socketRoom(resumed.roomId));
         socket.emit("room:snapshot", resumed.room);
         emitRoomSnapshot(io, resumed.roomId, resumed.room);
         io.to(socketRoom(resumed.roomId)).emit("presence:update", {
           playerId: resumed.playerId,
           status: "connected",
         });
+        games.onPlayerReconnected(resumed.roomId, resumed.playerId, socket.id);
       }
     }
 
@@ -160,7 +173,7 @@ export function registerSocketHandlers(
       if (result.ok && result.room) {
         emitRoomSnapshot(io, result.room.roomId, result.room);
         io.to(socketRoom(result.room.roomId)).emit("room:player:ready", {
-          playerId: socket.data.playerId ?? "",
+          playerId: rooms.getPlayerIdBySocket(socket.id) ?? "",
           ready: parsed.data.ready,
         });
       }
@@ -188,6 +201,7 @@ export function registerSocketHandlers(
       const previous = rooms.getRoomSnapshotBySocket(socket.id);
       const player = previous?.players.find((entry) => entry.playerId === socket.data.playerId);
       const roomId = socket.data.roomId;
+      const playerId = rooms.getPlayerIdBySocket(socket.id);
 
       const result = rooms.leaveRoom(socket.id);
       if (result.ok) {
@@ -195,6 +209,7 @@ export function registerSocketHandlers(
         delete socket.data.playerId;
         delete socket.data.roomId;
 
+        if (roomId && playerId) games.onPlayerRemoved(roomId, playerId);
         if (result.room && roomId) {
           emitRoomSnapshot(io, roomId, result.room);
           if (player) {
@@ -245,6 +260,7 @@ export function registerSocketHandlers(
         targetSocket.disconnect(true);
       }
 
+      games.onPlayerRemoved(kicked.room.roomId, kicked.targetPlayerId);
       emitRoomSnapshot(io, kicked.room.roomId, kicked.room);
       io.to(socketRoom(kicked.room.roomId)).emit("room:player:left", {
         playerId: kicked.targetPlayerId,
@@ -258,6 +274,52 @@ export function registerSocketHandlers(
       acknowledgement(kickedResult.result);
     });
 
+    socket.on("game:start", (acknowledgement: GameActionAcknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const result = games.startGame(socket.id);
+      if (!result.ok) socket.emit("game:error", result.error);
+      acknowledgement(result);
+    });
+
+    socket.on("game:word:choose", (payload, acknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const parsed = chooseGameWordRequestSchema.safeParse(payload);
+      if (!parsed.success) {
+        const result = {
+          ok: false as const,
+          error: {
+            code: "INVALID_PAYLOAD" as const,
+            message: parsed.error.issues[0]?.message ?? "The word choice request is invalid.",
+          },
+        };
+        socket.emit("game:error", result.error);
+        acknowledgement(result);
+        return;
+      }
+      const result = games.chooseWord(socket.id, parsed.data);
+      if (!result.ok) socket.emit("game:error", result.error);
+      acknowledgement(result);
+    });
+
+    socket.on("game:state:request", (payload, acknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const parsed = requestGameStateSchema.safeParse(payload);
+      if (!parsed.success) {
+        const result = {
+          ok: false as const,
+          error: {
+            code: "INVALID_PAYLOAD" as const,
+            message: "The game state request is invalid.",
+          },
+        };
+        acknowledgement(result);
+        return;
+      }
+      const result = games.requestState(socket.id, parsed.data.gameId);
+      if (!result.ok) socket.emit("game:error", result.error);
+      acknowledgement(result);
+    });
+
     socket.on("disconnect", (reason) => {
       const disconnected = rooms.disconnectPlayer(socket.id);
       console.info("[socket] Client disconnected:", socket.id, reason);
@@ -266,6 +328,7 @@ export function registerSocketHandlers(
       delete socket.data.playerId;
       delete socket.data.roomId;
 
+      games.onPlayerDisconnected(disconnected.roomId, disconnected.playerId);
       emitRoomSnapshot(io, disconnected.roomId, disconnected.room);
       io.to(socketRoom(disconnected.roomId)).emit("presence:update", {
         playerId: disconnected.playerId,
@@ -284,6 +347,7 @@ export function registerSocketHandlers(
         if (hostTimer) clearTimeout(hostTimer);
         hostTransferTimers.delete(disconnected.playerId);
 
+        games.onPlayerRemoved(disconnected.roomId, disconnected.playerId);
         if (removed.closed) {
           io.to(socketRoom(removed.roomId)).emit("room:closed", {
             roomCode: removed.roomCode,
@@ -329,13 +393,11 @@ export function registerSocketHandlers(
     });
   });
 
-  function awaitJoin(socket: SkribblySocket, roomId: string): void {
-    void socket.join(socketRoom(roomId));
-  }
-
   return {
     roomManager: rooms,
+    gameSessionManager: games,
     dispose: () => {
+      games.dispose();
       for (const timer of hostTransferTimers.values()) clearTimeout(timer);
       for (const timer of playerCleanupTimers.values()) clearTimeout(timer);
       hostTransferTimers.clear();

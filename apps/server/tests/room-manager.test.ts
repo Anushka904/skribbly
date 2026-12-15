@@ -46,6 +46,7 @@ describe("RoomManager", () => {
     const validCustom = manager.updateSettings("host", {
       customWords: ["mango", "bicycle"],
       customOnly: true,
+      wordChoices: 2,
     });
     expect(validCustom.ok).toBe(true);
     if (validCustom.ok) {

@@ -30,6 +30,7 @@ interface InternalRoom {
   roomCode: string;
   createdAt: number;
   status: "waiting";
+  gameActive: boolean;
   ownerPlayerId: string;
   settings: RoomSettings;
   players: InternalPlayer[];
@@ -122,6 +123,7 @@ export class RoomManager {
       roomCode,
       createdAt: this.now(),
       status: "waiting",
+      gameActive: false,
       ownerPlayerId: player.playerId,
       settings: { ...defaultRoomSettings, customWords: [] },
       players: [player],
@@ -154,7 +156,7 @@ export class RoomManager {
     if (!roomId) return failure("ROOM_NOT_FOUND", "That room does not exist or has expired.");
 
     const room = this.rooms.get(roomId);
-    if (!room || room.status !== "waiting") {
+    if (!room || room.status !== "waiting" || room.gameActive) {
       return failure("ROOM_UNAVAILABLE", "That room is no longer accepting players.");
     }
 
@@ -197,6 +199,9 @@ export class RoomManager {
     if (!room) return failure("ROOM_NOT_FOUND", "This room is no longer available.");
     if (room.ownerPlayerId !== membership.playerId) {
       return failure("NOT_HOST", "Only the room host can change game settings.");
+    }
+    if (room.gameActive) {
+      return failure("ROOM_UNAVAILABLE", "Room settings are locked after the game starts.");
     }
 
     const parsed = roomSettingsSchema.safeParse({
@@ -381,6 +386,33 @@ export class RoomManager {
       result: { ok: true, room: kicked.room },
       kicked,
     };
+  }
+
+
+  getRoomSnapshotByRoomId(roomId: string): RoomSnapshot | null {
+    const room = this.rooms.get(roomId);
+    return room ? this.toSnapshot(room) : null;
+  }
+
+  getPlayerIdBySocket(socketId: string): string | null {
+    return this.socketMembership.get(socketId)?.playerId ?? null;
+  }
+
+  getSocketIdForPlayer(roomId: string, playerId: string): string | null {
+    const room = this.rooms.get(roomId);
+    const player = room?.players.find((entry) => entry.playerId === playerId);
+    return player?.socketId ?? null;
+  }
+
+  setGameActive(roomId: string, active: boolean): boolean {
+    const room = this.rooms.get(roomId);
+    if (!room) return false;
+    room.gameActive = active;
+    return true;
+  }
+
+  isGameActive(roomId: string): boolean {
+    return this.rooms.get(roomId)?.gameActive ?? false;
   }
 
   getRoomSnapshotBySocket(socketId: string): RoomSnapshot | null {

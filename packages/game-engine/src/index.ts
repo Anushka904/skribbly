@@ -1,8 +1,10 @@
-/**
- * Framework-independent game engine package.
- *
- * The authoritative state machine, turn rules, scoring, and round transitions
- * are intentionally introduced in Phase 3. This package stays independent
- * from React, Express, Socket.IO, and persistence adapters.
- */
-export const GAME_ENGINE_PACKAGE = "@skribbly/game-engine" as const;
+export * from "./state/GamePhase.js";
+export * from "./state/GameState.js";
+export * from "./state/GameSnapshot.js";
+export * from "./transitions/GameTransitions.js";
+export * from "./turns/TurnManager.js";
+export * from "./words/WordManager.js";
+export * from "./timers/GameClock.js";
+export * from "./rules/GameRules.js";
+export * from "./rules/GameModePolicy.js";
+export * from "./scoring/scoring.types.js";

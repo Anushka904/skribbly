@@ -1,7 +1,9 @@
 import { io, type Socket } from "socket.io-client";
 import type {
   ClientToServerEvents,
+  ChooseGameWordRequest,
   CreateRoomRequest,
+  GameActionResult,
   ErrorPayload,
   GuestProfile,
   JoinRoomRequest,
@@ -9,11 +11,13 @@ import type {
   ReadyRequest,
   RoomActionResult,
   RoomSettingsPatch,
+  RequestGameState,
   ServerToClientEvents,
   UpdateRoomSettingsRequest,
 } from "@skribbly/contracts";
 import { useAppStore } from "@/stores/appStore";
 import { useRoomStore } from "@/stores/roomStore";
+import { useGameStore } from "@/stores/gameStore";
 
 type SkribblySocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -131,12 +135,14 @@ export function connectSocket(): SkribblySocket {
     if (payload.code === "KICKED") {
       clearRoomSession();
       useRoomStore.getState().clearRoom();
+      useGameStore.getState().clearGame();
       useRoomStore.getState().setNotice(payload.message);
     }
   });
   instance.on("room:closed", (payload) => {
     clearRoomSession();
     useRoomStore.getState().clearRoom();
+    useGameStore.getState().clearGame();
     useRoomStore.getState().setNotice(payload.reason);
   });
   instance.on("room:session:expired", (payload) => {
@@ -149,6 +155,35 @@ export function connectSocket(): SkribblySocket {
   });
   instance.on("room:player:left", (payload) => {
     useRoomStore.getState().setNotice(payload.nickname + " left the room.");
+  });
+  instance.on("game:snapshot", (snapshot) => {
+    useGameStore.getState().setSnapshot(snapshot);
+  });
+  instance.on("game:round:started", (snapshot) => {
+    useGameStore.getState().setSnapshot(snapshot);
+    useGameStore.getState().setNotice("A new turn is ready. Get those drawing guesses ready!");
+  });
+  instance.on("game:round:ended", (snapshot) => {
+    useGameStore.getState().setSnapshot(snapshot);
+    useGameStore.getState().setNotice(
+      snapshot.revealedWord ? "The word was " + snapshot.revealedWord + "." : "The drawer's turn was skipped.",
+    );
+  });
+  instance.on("game:finished", (snapshot) => {
+    useGameStore.getState().setSnapshot(snapshot);
+    useGameStore.getState().setNotice("All rounds are complete. Thanks for playing!");
+  });
+  instance.on("game:word:options", (payload) => {
+    useGameStore.getState().setWordOptions(payload);
+  });
+  instance.on("game:word:private", (payload) => {
+    useGameStore.getState().setPrivateWord(payload);
+  });
+  instance.on("game:timer:update", (payload) => {
+    useGameStore.getState().setServerTime(payload.serverTime);
+  });
+  instance.on("game:error", (payload) => {
+    useGameStore.getState().setError(payload.message);
   });
   instance.io.on("reconnect_attempt", handleReconnectAttempt);
   instance.io.on("reconnect_failed", handleReconnectFailed);
@@ -172,6 +207,14 @@ export function disconnectSocket(): void {
   socket.off("room:session:expired");
   socket.off("room:player:joined");
   socket.off("room:player:left");
+  socket.off("game:snapshot");
+  socket.off("game:round:started");
+  socket.off("game:round:ended");
+  socket.off("game:finished");
+  socket.off("game:word:options");
+  socket.off("game:word:private");
+  socket.off("game:timer:update");
+  socket.off("game:error");
   socket.io.off("reconnect_attempt");
   socket.io.off("reconnect_failed");
   socket.disconnect();
@@ -227,6 +270,7 @@ export async function leaveRoom(): Promise<RoomActionResult> {
   if (result.ok) {
     clearRoomSession();
     useRoomStore.getState().clearRoom();
+    useGameStore.getState().clearGame();
   }
   return result;
 }
@@ -244,4 +288,50 @@ export function updateRoomSettings(settings: RoomSettingsPatch): Promise<RoomAct
 export function kickRoomPlayer(targetPlayerId: string): Promise<RoomActionResult> {
   const payload: KickPlayerRequest = { targetPlayerId };
   return handleAction(() => requireConnectedSocket().timeout(8_000).emitWithAck("room:player:kick", payload));
+}
+
+
+async function handleGameAction(action: () => Promise<GameActionResult>): Promise<GameActionResult> {
+  useGameStore.getState().setSubmitting(true);
+  useGameStore.getState().setError(null);
+
+  try {
+    const result = await action();
+    if (!result.ok) {
+      useGameStore.getState().setError(result.error.message);
+    } else {
+      useGameStore.getState().setSnapshot(result.snapshot);
+    }
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "The game request failed.";
+    useGameStore.getState().setError(message);
+    return { ok: false, error: { code: "INTERNAL_ERROR", message } };
+  } finally {
+    useGameStore.getState().setSubmitting(false);
+  }
+}
+
+export function startGame(): Promise<GameActionResult> {
+  return handleGameAction(() =>
+    requireConnectedSocket().timeout(8_000).emitWithAck("game:start"),
+  );
+}
+
+export function chooseGameWord(
+  gameId: string,
+  word: string,
+  expectedStateVersion: number,
+): Promise<GameActionResult> {
+  const payload: ChooseGameWordRequest = { gameId, word, expectedStateVersion };
+  return handleGameAction(() =>
+    requireConnectedSocket().timeout(8_000).emitWithAck("game:word:choose", payload),
+  );
+}
+
+export function requestGameState(gameId: string): Promise<GameActionResult> {
+  const payload: RequestGameState = { gameId };
+  return handleGameAction(() =>
+    requireConnectedSocket().timeout(8_000).emitWithAck("game:state:request", payload),
+  );
 }

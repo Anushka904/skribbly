@@ -2,7 +2,17 @@ import { createApplicationServer } from "./app.js";
 import { loadConfig } from "./config/env.js";
 
 const config = loadConfig();
-const application = createApplicationServer({ clientOrigin: config.clientOrigin });
+const application = createApplicationServer({
+  clientOrigin: config.clientOrigin,
+  gameOptions: {
+    wordSelectionMs: config.gameWordSelectionMs,
+    roundResultsMs: config.gameRoundResultsMs,
+    drawerReconnectGraceMs: config.gameDrawerReconnectGraceMs,
+    ...(config.gameDrawingDurationOverrideMs > 0
+      ? { drawingDurationOverrideMs: config.gameDrawingDurationOverrideMs }
+      : {}),
+  },
+});
 let shuttingDown = false;
 
 application.httpServer.listen(config.port, config.host, () => {

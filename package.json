@@ -3,15 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@12.29.0",
-  "engines": { "node": ">=22.13.0" },
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
-    "dev": "pnpm --filter @skribbly/contracts build && pnpm --parallel --filter @skribbly/web --filter @skribbly/server dev",
+    "dev": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --parallel --filter @skribbly/web --filter @skribbly/server dev",
     "dev:web": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/web dev",
-    "dev:server": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/server dev",
+    "dev:server": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/server dev",
     "build": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/server build && pnpm --filter @skribbly/web build",
-    "typecheck": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/contracts typecheck && pnpm --filter @skribbly/game-engine typecheck && pnpm --filter @skribbly/server typecheck && pnpm --filter @skribbly/web typecheck && tsc --noEmit -p tsconfig.e2e.json",
+    "typecheck": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/contracts typecheck && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/game-engine typecheck && pnpm --filter @skribbly/server typecheck && pnpm --filter @skribbly/web typecheck && tsc --noEmit -p tsconfig.e2e.json",
     "lint": "eslint .",
-    "test": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/contracts test && pnpm --filter @skribbly/server test",
+    "test": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/contracts test && pnpm --filter @skribbly/game-engine test && pnpm --filter @skribbly/server test",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

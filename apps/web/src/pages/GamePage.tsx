@@ -1,0 +1,212 @@
+import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
+import { chooseGameWord, leaveRoom } from "@/services/socket/socket";
+import { navigate } from "@/services/router";
+import { useAppStore } from "@/stores/appStore";
+import { useGameStore } from "@/stores/gameStore";
+import { useRoomStore } from "@/stores/roomStore";
+
+function formatTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const remaining = seconds % 60;
+  return String(minutes).padStart(2, "0") + ":" + String(remaining).padStart(2, "0");
+}
+
+export default function GamePage() {
+  const snapshot = useGameStore((state) => state.snapshot);
+  const wordChoices = useGameStore((state) => state.wordChoices);
+  const privateWord = useGameStore((state) => state.privateWord);
+  const serverOffsetMs = useGameStore((state) => state.serverOffsetMs);
+  const submitting = useGameStore((state) => state.isSubmitting);
+  const gameError = useGameStore((state) => state.error);
+  const notice = useGameStore((state) => state.notice);
+  const setNotice = useGameStore((state) => state.setNotice);
+  const selfPlayerId = useRoomStore((state) => state.selfPlayerId);
+  const room = useRoomStore((state) => state.snapshot);
+  const [clockTick, setClockTick] = useState(Date.now());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setClockTick(Date.now()), 200);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const secondsRemaining = useMemo(() => {
+    if (!snapshot?.phaseEndsAt) return null;
+    return Math.max(0, Math.ceil((snapshot.phaseEndsAt - (clockTick + serverOffsetMs)) / 1_000));
+  }, [snapshot?.phaseEndsAt, clockTick, serverOffsetMs]);
+
+  if (!snapshot) {
+    return (
+      <main className="game-loading">
+        <span className="loading-doodle">✳</span>
+        <h1>Rejoining your game...</h1>
+        <ConnectionStatus />
+      </main>
+    );
+  }
+
+  const isDrawer = snapshot.drawerPlayerId === selfPlayerId;
+  const drawer = room?.players.find((player) => player.playerId === snapshot.drawerPlayerId);
+  const canChoose = isDrawer && snapshot.phase === "WORD_SELECTION" && wordChoices.length > 0;
+
+  async function handleChooseWord(word: string) {
+    await chooseGameWord(snapshot.gameId, word, snapshot.stateVersion);
+  }
+
+  async function handleLeave() {
+    const result = await leaveRoom();
+    if (result.ok) navigate("/");
+  }
+
+  return (
+    <main className="game-shell">
+      <div aria-hidden="true" className="paper-grain" />
+      <header className="game-header">
+        <a aria-label="Skribbly home" className="brand" href="/">
+          <span className="brand__mark">
+            <svg viewBox="0 0 44 44" fill="none">
+              <path d="M8 27C8 15 17 7 27 10C35 12 39 21 34 29C29 37 18 38 12 31C8 27 11 20 17 19C23 18 27 23 24 28" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+              <path d="M28 8L35 7M34 7L35 14" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+            </svg>
+          </span>
+          <span className="brand__word">skribbly<span>.</span></span>
+        </a>
+        <div className="game-header__meta">
+          <span className="game-round-pill">ROUND {snapshot.roundNumber} / {snapshot.totalRounds}</span>
+          <ConnectionStatus />
+          <span className={"game-timer" + (secondsRemaining !== null && secondsRemaining <= 5 ? " is-urgent" : "")}>
+            <span aria-hidden="true">◷</span>
+            {secondsRemaining === null ? "—:—" : formatTime(secondsRemaining)}
+          </span>
+        </div>
+      </header>
+
+      <section className="game-heading">
+        <div>
+          <span className="eyebrow"><span className="eyebrow__star">✳</span> THE GAME IS ON</span>
+          <h1>{snapshot.phase === "GAME_OVER" ? "That’s a wrap!" : "Let the doodling begin."}</h1>
+          <p>
+            {drawer ? <><strong>{drawer.nickname}</strong> has the pen this turn.</> : "Your crew is taking turns."}
+            {" "}Turn {snapshot.turnNumber} of {snapshot.playerOrder.length}.
+          </p>
+        </div>
+        <div className="game-drawer-badge">
+          <span aria-hidden="true">✎</span>
+          <div>
+            <small>CURRENT DRAWER</small>
+            <strong data-testid="current-drawer">{drawer?.nickname ?? "Turn complete"}</strong>
+          </div>
+        </div>
+      </section>
+
+      {notice ? (
+        <div className="game-notice" role="status">
+          <span>✳</span>{notice}
+          <button aria-label="Dismiss notification" onClick={() => setNotice(null)} type="button">×</button>
+        </div>
+      ) : null}
+      {gameError ? <p className="game-error" role="alert">{gameError}</p> : null}
+
+      <section
+        aria-live="polite"
+        className="game-stage paper-card"
+        data-phase={snapshot.phase}
+        data-testid="game-stage"
+      >
+        {snapshot.phase === "WORD_SELECTION" ? (
+          <div className="game-phase-content">
+            <span aria-hidden="true" className="phase-sticker phase-sticker--butter">✳</span>
+            <span className="section-kicker">WORD SELECTION</span>
+            <h2>{isDrawer ? "Pick your secret word." : "The drawer is choosing a word."}</h2>
+            <p>
+              {isDrawer
+                ? "Choose one of the words below. The others won't see your choice."
+                : "Hang tight. Your word stays a mystery until the round is over."}
+            </p>
+            {canChoose ? (
+              <div className="game-word-options" data-testid="word-options">
+                {wordChoices.map((word) => (
+                  <Button
+                    key={word}
+                    disabled={submitting}
+                    onClick={() => void handleChooseWord(word)}
+                    variant="secondary"
+                  >
+                    {word}
+                  </Button>
+                ))}
+              </div>
+            ) : isDrawer ? (
+              <div className="game-waiting-chip">Getting your word choices ready…</div>
+            ) : (
+              <div className="game-waiting-chip">✎ {drawer?.nickname ?? "The drawer"} is picking…</div>
+            )}
+          </div>
+        ) : null}
+
+        {snapshot.phase === "DRAWING" ? (
+          <div className="game-phase-content">
+            <span aria-hidden="true" className="phase-sticker phase-sticker--sky">✎</span>
+            <span className="section-kicker">DRAWING TIME</span>
+            <h2>{isDrawer ? "Your secret word is…" : "What could it be?"}</h2>
+            {isDrawer && privateWord ? (
+              <div className="game-private-word" data-testid="private-word">{privateWord}</div>
+            ) : (
+              <div className="game-masked-word" data-testid="masked-word">
+                {snapshot.maskedWord ?? "＿ ＿ ＿"}
+              </div>
+            )}
+            <p>
+              {isDrawer
+                ? "Keep this word to yourself. The drawing canvas arrives in the next phase."
+                : drawer?.nickname + " is drawing. Watch closely and get ready to guess in the next phase."}
+            </p>
+            <div className="game-phase-footnote">Drawing tools and live guessing are coming in Phase 4 and Phase 5.</div>
+          </div>
+        ) : null}
+
+        {snapshot.phase === "ROUND_RESULTS" ? (
+          <div className="game-phase-content">
+            <span aria-hidden="true" className="phase-sticker phase-sticker--mint">✓</span>
+            <span className="section-kicker">TURN COMPLETE</span>
+            <h2>{snapshot.revealedWord ? "The word was…" : "This turn was skipped."}</h2>
+            {snapshot.revealedWord ? (
+              <div className="game-revealed-word" data-testid="revealed-word">{snapshot.revealedWord}</div>
+            ) : null}
+            <p>The next drawer will be up shortly.</p>
+          </div>
+        ) : null}
+
+        {snapshot.phase === "GAME_OVER" ? (
+          <div className="game-phase-content game-finished-content">
+            <span aria-hidden="true" className="phase-sticker phase-sticker--coral">★</span>
+            <span className="section-kicker">ALL ROUNDS COMPLETE</span>
+            <h2>That’s a wrap, doodlers!</h2>
+            <p>Your crew completed {snapshot.totalRounds} rounds. Scoring and the final podium arrive in a later phase.</p>
+            <div className="game-final-roster" data-testid="game-final-roster">
+              {snapshot.playerOrder.map((playerId, index) => {
+                const player = room?.players.find((entry) => entry.playerId === playerId);
+                return (
+                  <div className="game-final-player" key={playerId}>
+                    <span>{index + 1}</span>
+                    <strong>{player?.nickname ?? "Player"}</strong>
+                    <small>{snapshot.scores[playerId] ?? 0} points</small>
+                  </div>
+                );
+              })}
+            </div>
+            <Button onClick={() => void handleLeave()} variant="primary">Back to home</Button>
+          </div>
+        ) : null}
+      </section>
+
+      <footer className="game-footer">
+        <span>✳ &nbsp; Have fun. Be kind to the drawer.</span>
+        {snapshot.phase !== "GAME_OVER" ? (
+          <Button onClick={() => void handleLeave()} variant="quiet">Leave game</Button>
+        ) : null}
+      </footer>
+    </main>
+  );
+}

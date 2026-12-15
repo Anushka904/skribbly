@@ -1,9 +1,11 @@
 import { useEffect } from "react";
 import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
+import GamePage from "@/pages/GamePage";
 import HomePage from "@/pages/HomePage";
 import LobbyPage from "@/pages/LobbyPage";
 import { navigate, usePathname } from "@/services/router";
 import { connectSocket, disconnectSocket } from "@/services/socket/socket";
+import { useGameStore } from "@/stores/gameStore";
 import { useRoomStore } from "@/stores/roomStore";
 
 function RestoringRoomPage() {
@@ -21,6 +23,7 @@ export default function App() {
   const pathname = usePathname();
   const snapshot = useRoomStore((state) => state.snapshot);
   const isRestoring = useRoomStore((state) => state.isRestoring);
+  const gameSnapshot = useGameStore((state) => state.snapshot);
   const invitationMatch = pathname.match(/^\/room\/([A-HJ-NP-Z2-9]{6})\/?$/i);
   const invitationCode = invitationMatch?.[1]?.toUpperCase() ?? "";
 
@@ -34,6 +37,10 @@ export default function App() {
       navigate("/room/" + snapshot.roomCode);
     }
   }, [snapshot, pathname]);
+
+  if (gameSnapshot && snapshot && gameSnapshot.roomId === snapshot.roomId && gameSnapshot.phase !== "WAITING") {
+    return <GamePage />;
+  }
 
   if (snapshot && (!invitationCode || invitationCode === snapshot.roomCode)) {
     return <LobbyPage />;

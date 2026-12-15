@@ -17,15 +17,28 @@ Skribbly is a real-time multiplayer drawing and guessing game inspired by the pl
 
 - Private room creation with collision-checked six-character codes
 - Joining by room code or invitation URL
-- Server-issued stable guest session credentials for lobby reconnection
+- Server-issued guest session credentials for refresh recovery
 - Server-owned room/player membership, presence, readiness and settings
-- Host-only settings updates and basic kick controls
-- Host transfer after a 20-second disconnect grace period
-- Disconnected member expiry after 60 seconds
-- Responsive lobby, player cards, copy/share invitation controls
-- Three-independent-browser Playwright lobby scenario and real Socket.IO integration tests
+- Host-only settings updates and kick controls
+- Host transfer after a disconnect grace period
+- Responsive lobby and three-independent-browser E2E tests
 
-The backend is a single process with an in-memory room store. Active rooms and sessions are intentionally lost on server restart. Redis, PostgreSQL, accounts, public matchmaking, drawing and gameplay are not yet implemented.
+### Phase 3 — authoritative game lifecycle
+
+- Framework-independent game engine with a finite state machine
+- Host-only game start, requiring two connected and ready players
+- Deterministic turn order with rotating first drawer each round
+- Built-in English word bank and custom-word support
+- Drawer-only word choices and selected-word delivery
+- Server-owned selection and drawing deadlines
+- Public game snapshots with private drawer payloads
+- Automatic turn/round progression and GAME_OVER
+- Current drawer disconnect grace and leave/removal handling
+- Three-client Socket.IO lifecycle tests and three-browser Chromium E2E
+
+Phase 3 deliberately does not include drawing canvas, stroke synchronization, chat, guessing, hints or scoring. Scores initialize to zero so later phases can extend the engine without changing its state ownership.
+
+The backend remains a single process with in-memory rooms and games. A server restart clears active rooms, sessions and games. Redis and persistent storage are intentionally deferred.
 
 ## Technology stack
 
@@ -38,12 +51,12 @@ The backend is a single process with an in-memory room store. Active rooms and s
 ## Repository structure
 
     apps/web                 React browser application
-    apps/server              Express and Socket.IO server
+    apps/server              Express, Socket.IO, rooms and game session service
     packages/contracts      Shared event types and Zod schemas
-    packages/game-engine    Framework-independent game rules package
+    packages/game-engine    Framework-independent game rules and state machine
     docs                     Architecture and socket event documentation
 
-The dependency direction is apps -> packages. Shared packages never import application code. The game engine remains independent of UI, networking and persistence.
+The dependency direction is apps -> packages. Shared packages never import application code. The game engine does not depend on React, Express, Socket.IO or browser APIs.
 
 ## Prerequisites
 
@@ -61,7 +74,7 @@ From the repository root in Windows PowerShell:
     pnpm install
     Copy-Item .env.example .env
 
-The committed pnpm-lock.yaml makes installs reproducible. Use "pnpm install --frozen-lockfile" for a strict dependency install after the first setup.
+Use pnpm install --frozen-lockfile after dependencies have been resolved and committed.
 
 ## Environment variables
 
@@ -73,8 +86,12 @@ Copy .env.example to .env in the repository root.
 | HOST | 127.0.0.1 | Backend bind address |
 | CLIENT_ORIGIN | http://localhost:5173 | Browser origin allowed by HTTP and Socket.IO CORS |
 | VITE_SERVER_URL | http://localhost:3001 | Backend URL used by the browser socket service |
+| GAME_WORD_SELECTION_MS | 15000 | Server word-selection deadline in milliseconds |
+| GAME_ROUND_RESULTS_MS | 3000 | Server transition delay after each drawing turn |
+| GAME_DRAWER_RECONNECT_GRACE_MS | 5000 | Grace period before a disconnected drawer is skipped |
+| GAME_DRAWING_DURATION_OVERRIDE_MS | 0 | Optional test override; zero uses each room's drawingTime |
 
-Do not commit .env or place credentials in VITE_ variables. VITE_SERVER_URL is public browser configuration, not a secret.
+Do not commit .env or place credentials in VITE_ variables. These game timing values are server configuration, not values supplied by clients.
 
 ## Run the application
 
@@ -94,18 +111,33 @@ Terminal 2 — frontend:
 
 Open http://localhost:5173. The API health endpoint is http://localhost:3001/health.
 
-## How rooms work
+## How rooms and games work
 
 1. Enter a nickname and select an avatar on the home page.
-2. Create a room, or choose Join with a code.
-3. Share the six-character code or invitation URL (/room/AB12CD).
-4. Players see the same lobby roster, readiness and settings.
-5. The host can change settings and remove regular members. Everyone can toggle their own ready status.
-6. Leave the room using the lobby's Leave room control.
+2. Create a room or join using a six-character room code/invitation URL.
+3. Players set themselves ready. The host starts only when at least two connected members are ready.
+4. The server freezes the room settings and player order for the game.
+5. The assigned drawer receives private word choices. Other clients only receive the public state.
+6. The drawer chooses one candidate; the server validates identity, phase, candidate and state version.
+7. The server starts the drawing deadline and sends the word only to the drawer.
+8. When drawing time expires, the server reveals the word in round results and advances to the next turn.
+9. The first drawer rotates by one position each new round. The game ends after every eligible turn in all configured rounds.
 
-The correct room snapshot is sent only to current room members. The browser receives an opaque server-issued room session token and stores it in localStorage for reconnecting after refresh. The server does not trust the browser's stored player ID; the token is resolved against the in-memory session registry. Socket IDs are transport identifiers and are not used as player identities.
+The game page in Phase 3 is a functional lifecycle shell. Drawing, chat, guessing, hints and scores are intentionally not implemented yet; there are no fake canvas or chat controls.
 
-A player who disconnects is marked offline and unready. The host transfer grace period is 20 seconds; disconnected membership expires after 60 seconds. Reconnecting within the grace period restores the same player. These timers are process-local and do not survive a server restart.
+## Game state and privacy
+
+The authoritative engine lives in packages/game-engine and has no transport or browser dependencies. The server's GameSessionManager coordinates it with the existing RoomManager and Socket.IO delivery.
+
+Public GameSnapshot payloads contain phase, round/turn, drawer ID, player order, zero-initialized scores, state version, deadlines and a masked word length where appropriate. They never contain the selected secret word or unselected candidates.
+
+Only the current drawer's socket receives game:word:options during WORD_SELECTION and game:word:private during DRAWING. The game action acknowledgement and game:snapshot are public-only. The correct word is revealed in ROUND_RESULTS and GAME_OVER.
+
+The phase machine is WAITING -> WORD_SELECTION -> DRAWING -> ROUND_RESULTS -> WORD_SELECTION, ending at GAME_OVER. Turn numbers are one-based positions in the current round order. The first drawer rotates by one position each new round. COMBINATION alternates Normal and Hidden policy by turn: odd turns Normal, even turns Hidden. Actual hint revelation remains a later phase.
+
+Word selection defaults to 15 seconds and auto-selects an assigned candidate when no choice arrives. Drawing uses the room's configured drawingTime. Round results default to 3 seconds. A disconnected drawer has a separate 5-second reconnect grace period. Deadlines are server timestamps and server timers determine progression. The browser countdown only displays time remaining.
+
+The room and game store are process-local. Room settings are locked and new members are not admitted after a game begins. Reconnect restores an existing member to the current public game snapshot; a current drawer also receives the private word state if applicable. A backend restart clears all active sessions and games.
 
 ## Quality checks
 
@@ -122,11 +154,11 @@ Then run:
 
     pnpm test:e2e
 
-The room Playwright test opens three independent browser contexts (separate pages, cookies and local storage), creates a private room in one, joins by code in another and invitation URL in the third, verifies synchronized player presence and readiness, changes a host setting and checks it in both guest browsers, reloads one guest to verify session restoration, then leaves and verifies roster updates.
+The multiplayer lobby test uses three separate browser contexts. The game lifecycle test uses three separate browser contexts to create/join a room, ready all players, start a two-round game, prove only one session sees word choices and the selected word each turn, observe the synchronized server-driven deadlines and transitions, and verify that all three sessions reach GAME_OVER.
 
-The Vitest room integration test uses three independent Socket.IO clients against a real in-process HTTP/Socket.IO server. It exercises create, join, snapshot synchronization, readiness, settings propagation, non-host permission rejection, invalid codes, duplicate membership and leave behavior.
+The server game integration test uses three real Socket.IO clients and an injected manual scheduler to verify host start permissions, word privacy, unauthorized/stale word choices, automatic selection timeout, drawing timeout, the full two-round rotation and final completion without relying on long wall-clock sleeps.
 
 ## Documentation
 
-- docs/architecture.md — module boundaries, room lifecycle and reconnection model
-- docs/socket-events.md — shared typed socket event contract
+- docs/architecture.md — workspace boundaries, authoritative game session and phase transitions
+- docs/socket-events.md — shared typed room and game event contracts

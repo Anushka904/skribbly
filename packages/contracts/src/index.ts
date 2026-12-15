@@ -59,11 +59,11 @@ export const roomSettingsSchema = z.object({
   customWords: z.array(z.string().trim().min(1).max(40)).max(50),
   customOnly: z.boolean(),
 }).strict().superRefine((settings, context) => {
-  if (settings.customOnly && settings.customWords.length === 0) {
+  if (settings.customOnly && settings.customWords.length < settings.wordChoices) {
     context.addIssue({
       code: "custom",
       path: ["customWords"],
-      message: "Add at least one custom word before enabling custom-only mode.",
+      message: "Custom-only mode needs at least as many unique words as the configured word choices.",
     });
   }
 
@@ -247,4 +247,173 @@ export interface ServerToClientEvents {
   "room:closed": (payload: RoomClosedEvent) => void;
   "room:session:expired": (payload: RoomSessionExpiredEvent) => void;
   "presence:update": (payload: PresenceUpdateEvent) => void;
+}
+
+
+export const gamePhaseSchema = z.enum([
+  "WAITING",
+  "WORD_SELECTION",
+  "DRAWING",
+  "ROUND_RESULTS",
+  "GAME_OVER",
+]);
+export const turnModePolicySchema = z.enum(["normal", "hidden"]);
+
+export const gameSnapshotSchema = z.object({
+  gameId: z.string().uuid(),
+  roomId: z.string().uuid(),
+  phase: gamePhaseSchema,
+  roundNumber: z.number().int().nonnegative(),
+  totalRounds: z.number().int().positive(),
+  turnNumber: z.number().int().nonnegative(),
+  drawerPlayerId: z.string().uuid().nullable(),
+  phaseStartedAt: z.number().int().nonnegative().nullable(),
+  phaseEndsAt: z.number().int().nonnegative().nullable(),
+  stateVersion: z.number().int().nonnegative(),
+  playerOrder: z.array(z.string().uuid()),
+  scores: z.record(z.string(), z.number().int()),
+  guessedPlayerIds: z.array(z.string().uuid()),
+  wordLength: z.number().int().positive().nullable(),
+  maskedWord: z.string().nullable(),
+  turnMode: turnModePolicySchema.nullable(),
+  revealedWord: z.string().nullable(),
+}).strict();
+
+export type GamePhase = z.infer<typeof gamePhaseSchema>;
+export type TurnModePolicy = z.infer<typeof turnModePolicySchema>;
+export type GameSnapshot = z.infer<typeof gameSnapshotSchema>;
+
+export const chooseGameWordRequestSchema = z.object({
+  gameId: z.string().uuid(),
+  word: z.string().trim().min(1).max(40),
+  expectedStateVersion: z.number().int().nonnegative(),
+}).strict();
+
+export const requestGameStateSchema = z.object({
+  gameId: z.string().uuid(),
+}).strict();
+
+export type ChooseGameWordRequest = z.infer<typeof chooseGameWordRequestSchema>;
+export type RequestGameState = z.infer<typeof requestGameStateSchema>;
+
+export type GameErrorCode =
+  | "GAME_NOT_IN_ROOM"
+  | "GAME_NOT_FOUND"
+  | "GAME_ALREADY_ACTIVE"
+  | "GAME_NOT_READY"
+  | "GAME_NOT_ENOUGH_PLAYERS"
+  | "GAME_NOT_HOST"
+  | "INVALID_PHASE"
+  | "NOT_DRAWER"
+  | "INVALID_WORD"
+  | "STALE_STATE"
+  | "PLAYER_DISCONNECTED"
+  | "INVALID_PAYLOAD"
+  | "INTERNAL_ERROR";
+
+export interface GameActionSuccess {
+  ok: true;
+  snapshot: GameSnapshot;
+}
+
+export interface GameActionFailure {
+  ok: false;
+  error: { code: GameErrorCode; message: string };
+}
+
+export type GameActionResult = GameActionSuccess | GameActionFailure;
+export type GameActionAcknowledgement = (result: GameActionResult) => void;
+
+export interface GamePhaseEvent {
+  gameId: string;
+  phase: GamePhase;
+  stateVersion: number;
+  phaseStartedAt: number | null;
+  phaseEndsAt: number | null;
+}
+
+export interface GameTurnEvent {
+  gameId: string;
+  roundNumber: number;
+  totalRounds: number;
+  turnNumber: number;
+  drawerPlayerId: string | null;
+  stateVersion: number;
+}
+
+export interface GameWordOptionsEvent {
+  gameId: string;
+  stateVersion: number;
+  choices: string[];
+  deadline: number;
+}
+
+export interface GamePrivateWordEvent {
+  gameId: string;
+  stateVersion: number;
+  word: string;
+  deadline: number | null;
+}
+
+export interface GameTimerEvent {
+  gameId: string;
+  phase: GamePhase;
+  stateVersion: number;
+  serverTime: number;
+  deadline: number | null;
+}
+
+export interface GameErrorEvent {
+  code: GameErrorCode;
+  message: string;
+}
+
+export interface ClientToServerEvents {
+  ping: (payload: PingRequest) => void;
+  "room:create": (payload: CreateRoomRequest, acknowledgement: RoomActionAcknowledgement) => void;
+  "room:join": (payload: JoinRoomRequest, acknowledgement: RoomActionAcknowledgement) => void;
+  "room:leave": (acknowledgement: RoomActionAcknowledgement) => void;
+  "room:ready:set": (payload: ReadyRequest, acknowledgement: RoomActionAcknowledgement) => void;
+  "room:settings:update": (
+    payload: UpdateRoomSettingsRequest,
+    acknowledgement: RoomActionAcknowledgement,
+  ) => void;
+  "room:player:kick": (
+    payload: KickPlayerRequest,
+    acknowledgement: RoomActionAcknowledgement,
+  ) => void;
+  "game:start": (acknowledgement: GameActionAcknowledgement) => void;
+  "game:word:choose": (
+    payload: ChooseGameWordRequest,
+    acknowledgement: GameActionAcknowledgement,
+  ) => void;
+  "game:state:request": (
+    payload: RequestGameState,
+    acknowledgement: GameActionAcknowledgement,
+  ) => void;
+}
+
+export interface ServerToClientEvents {
+  pong: (payload: PongResponse) => void;
+  "server:error": (payload: ErrorPayload) => void;
+  "room:snapshot": (snapshot: RoomSnapshot) => void;
+  "room:player:joined": (payload: RoomPlayerEvent) => void;
+  "room:player:left": (payload: RoomPlayerEvent) => void;
+  "room:player:ready": (payload: RoomReadyEvent) => void;
+  "room:settings:updated": (settings: RoomSettings) => void;
+  "room:host:changed": (payload: RoomHostChangedEvent) => void;
+  "room:error": (payload: ErrorPayload) => void;
+  "room:closed": (payload: RoomClosedEvent) => void;
+  "room:session:expired": (payload: RoomSessionExpiredEvent) => void;
+  "presence:update": (payload: PresenceUpdateEvent) => void;
+  "game:snapshot": (snapshot: GameSnapshot) => void;
+  "game:phase": (payload: GamePhaseEvent) => void;
+  "game:turn": (payload: GameTurnEvent) => void;
+  "game:word:options": (payload: GameWordOptionsEvent) => void;
+  "game:word:private": (payload: GamePrivateWordEvent) => void;
+  "game:round:started": (snapshot: GameSnapshot) => void;
+  "game:round:ended": (snapshot: GameSnapshot) => void;
+  "game:finished": (snapshot: GameSnapshot) => void;
+  "game:timer:update": (payload: GameTimerEvent) => void;
+  "game:error": (payload: GameErrorEvent) => void;
 }

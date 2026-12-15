@@ -24,6 +24,10 @@ export default defineConfig({
         HOST: "127.0.0.1",
         PORT: "3001",
         CLIENT_ORIGIN: "http://127.0.0.1:5173",
+        GAME_WORD_SELECTION_MS: "5000",
+        GAME_ROUND_RESULTS_MS: "1500",
+        GAME_DRAWER_RECONNECT_GRACE_MS: "500",
+        GAME_DRAWING_DURATION_OVERRIDE_MS: "2000",
       },
     },
     {

@@ -7,7 +7,7 @@ import { PlayerList } from "@/features/rooms/components/PlayerList";
 import { RoomCode } from "@/features/rooms/components/RoomCode";
 import { RoomSettingsPanel } from "@/features/rooms/components/RoomSettings";
 import { useRoomStore } from "@/stores/roomStore";
-import { kickRoomPlayer, leaveRoom, setRoomReady, updateRoomSettings } from "@/services/socket/socket";
+import { kickRoomPlayer, leaveRoom, setRoomReady, startGame, updateRoomSettings } from "@/services/socket/socket";
 import { navigate } from "@/services/router";
 
 export default function LobbyPage() {
@@ -20,6 +20,11 @@ export default function LobbyPage() {
   const isHost = Boolean(snapshot && selfPlayerId && snapshot.ownerPlayerId === selfPlayerId);
   const self = snapshot?.players.find((player) => player.playerId === selfPlayerId);
   const [leaving, setLeaving] = useState(false);
+  const connectedPlayers = snapshot?.players.filter((player) => player.connectionStatus === "connected") ?? [];
+  const canStartGame = isHost
+    && connectedPlayers.length >= 2
+    && connectedPlayers.every((player) => player.ready)
+    && !submitting;
 
   if (!snapshot) {
     return (
@@ -46,6 +51,10 @@ export default function LobbyPage() {
   async function handleReady() {
     if (!self) return;
     await setRoomReady(!self.ready);
+  }
+
+  async function handleStartGame() {
+    await startGame();
   }
 
   return (
@@ -141,17 +150,36 @@ export default function LobbyPage() {
               : "Let the host know when you're ready to play."}</p>
           </div>
         </div>
-        <Button
-          className="ready-button"
-          disabled={!self || self.connectionStatus !== "connected" || submitting}
-          onClick={() => void handleReady()}
-          variant={self?.ready ? "secondary" : "primary"}
-        >
-          {self?.ready ? "✓ I'm ready" : "I'm ready!"}
-        </Button>
+        <div className="lobby-footer-actions">
+          <Button
+            className="ready-button"
+            disabled={!self || self.connectionStatus !== "connected" || submitting}
+            onClick={() => void handleReady()}
+            variant={self?.ready ? "secondary" : "primary"}
+          >
+            {self?.ready ? "✓ I'm ready" : "I'm ready!"}
+          </Button>
+          {isHost ? (
+            <Button
+              className="start-game-button"
+              data-testid="start-game"
+              disabled={!canStartGame}
+              onClick={() => void handleStartGame()}
+              variant="primary"
+            >
+              Start game →
+            </Button>
+          ) : null}
+        </div>
       </footer>
 
-      <div className="lobby-bottom-note">Game start and drawing begin in the next development phase. For now, get your crew together!</div>
+      <div className="lobby-bottom-note">
+        {isHost
+          ? canStartGame
+            ? "Everyone is ready. Your game is good to go!"
+            : "Invite at least one more player and get everyone ready to start."
+          : "Get ready when you are. The host will start the game."}
+      </div>
 
       {leaving ? (
         <div className="modal-backdrop" onMouseDown={(event) => {
