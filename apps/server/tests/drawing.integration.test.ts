@@ -167,7 +167,6 @@ describe("authoritative drawing protocol over three real Socket.IO clients", () 
   let reconnectedHost: TestSocket | undefined;
   let reconnectedThird: TestSocket | undefined;
   let hostId = "";
-  let guestId = "";
   let thirdId = "";
   let hostToken = "";
   let thirdToken = "";
@@ -237,7 +236,6 @@ describe("authoritative drawing protocol over three real Socket.IO clients", () 
     if (!guestJoin.ok || !guestJoin.playerId || !thirdJoin.ok || !thirdJoin.playerId || !thirdJoin.sessionToken) {
       throw new Error("Three independent drawing players were not connected.");
     }
-    guestId = guestJoin.playerId;
     thirdId = thirdJoin.playerId;
     thirdToken = thirdJoin.sessionToken;
 
