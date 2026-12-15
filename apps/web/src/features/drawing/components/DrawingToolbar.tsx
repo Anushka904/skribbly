@@ -82,6 +82,7 @@ export function DrawingToolbar({ undo, clear, disabled }: DrawingToolbarProps) {
             aria-label={entry.label}
             aria-pressed={color.toUpperCase() === entry.value}
             disabled={disabled || tool === "eraser"}
+            onPointerDown={() => setColor(entry.value)}
             onClick={() => setColor(entry.value)}
           />
         ))}
