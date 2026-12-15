@@ -32,10 +32,11 @@ export default function GamePage() {
     return () => window.clearInterval(interval);
   }, []);
 
+  const phaseEndsAt = snapshot?.phaseEndsAt ?? null;
   const secondsRemaining = useMemo(() => {
-    if (!snapshot?.phaseEndsAt) return null;
-    return Math.max(0, Math.ceil((snapshot.phaseEndsAt - (clockTick + serverOffsetMs)) / 1_000));
-  }, [snapshot?.phaseEndsAt, clockTick, serverOffsetMs]);
+    if (phaseEndsAt === null) return null;
+    return Math.max(0, Math.ceil((phaseEndsAt - (clockTick + serverOffsetMs)) / 1_000));
+  }, [phaseEndsAt, clockTick, serverOffsetMs]);
 
   if (!snapshot) {
     return (
