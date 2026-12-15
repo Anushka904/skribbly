@@ -4,6 +4,7 @@ import { normalizePointerPoint, normalizedWidthToPixels } from "./coordinateTran
 import { batchPoints, DrawingQueue } from "./drawingQueue";
 import { drawStroke, renderStrokes, resizeHiDpiCanvas, replayDrawingOperations } from "./canvasRenderer";
 import { useDrawingStore } from "../store/drawingStore";
+import { canPlayerDraw } from "./drawingPermission";
 
 const gameId = "11111111-1111-4111-8111-111111111111";
 const strokeId = "22222222-2222-4222-8222-222222222222";
@@ -46,6 +47,20 @@ function mockContext() {
   };
   return context as unknown as CanvasRenderingContext2D & { calls: string[] };
 }
+
+describe("drawing permission", () => {
+  it("lets the assigned drawer draw during DRAWING without waiting for private-word delivery", () => {
+    expect(canPlayerDraw(true, "DRAWING", 45)).toBe(true);
+    expect(canPlayerDraw(true, "DRAWING", null)).toBe(true);
+  });
+
+  it("does not let guessers, non-drawing phases, or an expired turn draw", () => {
+    expect(canPlayerDraw(false, "DRAWING", 45)).toBe(false);
+    expect(canPlayerDraw(true, "WORD_SELECTION", 45)).toBe(false);
+    expect(canPlayerDraw(true, "ROUND_RESULTS", 45)).toBe(false);
+    expect(canPlayerDraw(true, "DRAWING", 0)).toBe(false);
+  });
+});
 
 describe("drawing coordinate and queue services", () => {
   it("normalizes pointer coordinates and clamps edges and pressure", () => {
