@@ -88,6 +88,26 @@ function waitForSnapshot(
   });
 }
 
+function waitForPresence(
+  socket: TestSocket,
+  playerId: string,
+  status: "connected" | "disconnected",
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      socket.off("presence:update", listener);
+      reject(new Error("Timed out waiting for the player's presence update."));
+    }, 3_000);
+    const listener = (payload: { playerId: string; status: "connected" | "disconnected" }) => {
+      if (payload.playerId !== playerId || payload.status !== status) return;
+      clearTimeout(timeout);
+      socket.off("presence:update", listener);
+      resolve();
+    };
+    socket.on("presence:update", listener);
+  });
+}
+
 function waitForPrivateOptions(socket: TestSocket): Promise<GameWordOptionsEvent> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -180,7 +200,9 @@ describe("drawer reconnect grace over real Socket.IO", () => {
     if (!started.ok) throw new Error(started.error.message);
     expect((await initialOptions).choices.length).toBeGreaterThan(1);
 
+    const firstDisconnectProcessed = waitForPresence(guest, hostId, "disconnected");
     host.disconnect();
+    await firstDisconnectProcessed;
     scheduler.advanceBy(30);
 
     restoredHost = createClient(url, {
@@ -203,7 +225,9 @@ describe("drawer reconnect grace over real Socket.IO", () => {
     expect(restoredOptions.choices.length).toBeGreaterThan(1);
 
     const beforeSkipVersion = restoredState.stateVersion;
+    const secondDisconnectProcessed = waitForPresence(guest, hostId, "disconnected");
     restoredHost.disconnect();
+    await secondDisconnectProcessed;
     const guestAfterSkip = waitForSnapshot(
       guest,
       (snapshot) => snapshot.phase === "WORD_SELECTION"
