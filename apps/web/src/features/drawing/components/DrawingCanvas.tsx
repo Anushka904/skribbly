@@ -25,15 +25,23 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
   const operations = useDrawingStore((state) => state.operations);
   const sequence = useDrawingStore((state) => state.sequence);
   const syncStatus = useDrawingStore((state) => state.syncStatus);
+  const drawingError = useDrawingStore((state) => state.error);
   const sessionGameId = useDrawingStore((state) => state.gameId);
   const sessionStateVersion = useDrawingStore((state) => state.stateVersion);
   const historyReady = useDrawingStore((state) => state.historyReady);
   const tool = useDrawingStore((state) => state.tool);
-  const inputEnabled = canDraw
-    && historyReady
-    && sessionGameId === gameId
-    && sessionStateVersion === stateVersion
-    && syncStatus === "synced";
+  const sessionMatches = sessionGameId === gameId && sessionStateVersion === stateVersion;
+  const inputEnabled = canDraw && historyReady && sessionMatches && syncStatus === "synced";
+  const syncRecoveryNeeded = canDraw && !inputEnabled;
+  const inputStatus = !canDraw
+    ? "Waiting for your drawing turn"
+    : inputEnabled
+      ? "Ready to draw"
+      : syncStatus === "error"
+        ? "Drawing board could not sync"
+        : !sessionMatches || !historyReady
+          ? "Restoring drawing board"
+          : "Catching up with the room";
   const { undo, clear, requestHistory } = useDrawingSocket(gameId, stateVersion);
 
   useEffect(() => {
@@ -155,6 +163,8 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
           onPointerMove={input.onPointerMove}
           onPointerUp={input.onPointerUp}
           onPointerCancel={input.onPointerCancel}
+          onLostPointerCapture={input.onLostPointerCapture}
+          data-input-enabled={inputEnabled ? "true" : "false"}
         />
         {!inputEnabled ? <div className="drawing-board__view-only"><span aria-hidden="true">✎</span>{canDraw ? "Restoring the shared board…" : "Watch the drawing come to life"}</div> : null}
       </div>
@@ -162,6 +172,20 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
         <span>{canDraw ? "Your turn — make it a good one." : "Every stroke is shared live with the room."}</span>
         <span data-testid="drawing-sequence">SYNC #{sequence}</span>
       </div>
+      {syncRecoveryNeeded ? (
+        <div
+          className="drawing-sync-recovery"
+          data-testid="drawing-input-status"
+          role={syncStatus === "error" ? "alert" : "status"}
+        >
+          <span>{drawingError ?? inputStatus}</span>
+          {syncStatus === "error" ? (
+            <button type="button" onClick={() => void requestHistory()}>
+              Retry board sync
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {canDraw ? (
         <DrawingToolbar undo={undo} clear={clearBoard} disabled={!inputEnabled} />
       ) : (
