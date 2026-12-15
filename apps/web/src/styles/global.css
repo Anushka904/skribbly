@@ -822,6 +822,39 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .drawing-toolbar { border-radius: 12px; }
   .drawing-history-tools button { min-height: 32px; padding: 0 7px; }
 }
+/* Mobile drawing controls use larger hit areas without enlarging the visible color dots. */
+@media (max-width: 700px) {
+  .drawing-tool-button,
+  .drawing-history-tools button {
+    min-height: 44px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .drawing-color-swatch {
+    width: 40px;
+    height: 40px;
+    padding: 10px;
+    border: 0;
+    background-clip: content-box;
+  }
+
+  .drawing-color-swatch.is-selected {
+    outline-offset: -3px;
+    transform: none;
+  }
+
+  .drawing-custom-color {
+    width: 40px;
+    height: 40px;
+  }
+
+  .drawing-size-button {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .drawing-tool-button, .drawing-history-tools button { transition: none; }
   .drawing-tool-button:active:not(:disabled), .drawing-history-tools button:active:not(:disabled) { transform: none; }
