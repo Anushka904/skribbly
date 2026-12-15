@@ -35,11 +35,215 @@ export interface ApiErrorResponse {
   error: ApiError;
 }
 
+export const gameLanguageSchema = z.enum(["en", "hi", "fr", "es"]);
+export const gameModeSchema = z.enum(["normal", "hidden", "combination"]);
+export type GameLanguage = z.infer<typeof gameLanguageSchema>;
+export type GameMode = z.infer<typeof gameModeSchema>;
+
+export const guestProfileSchema = z.object({
+  nickname: z.string().trim().min(1).max(18),
+  avatarId: z.string().trim().min(1).max(32),
+  language: gameLanguageSchema,
+}).strict();
+
+export type GuestProfile = z.infer<typeof guestProfileSchema>;
+
+export const roomSettingsSchema = z.object({
+  maximumPlayers: z.number().int().min(2).max(12),
+  rounds: z.number().int().min(2).max(10),
+  drawingTime: z.number().int().min(30).max(180),
+  language: gameLanguageSchema,
+  wordChoices: z.number().int().min(2).max(4),
+  hints: z.number().int().min(0).max(5),
+  gameMode: gameModeSchema,
+  customWords: z.array(z.string().trim().min(1).max(40)).max(50),
+  customOnly: z.boolean(),
+}).strict().superRefine((settings, context) => {
+  if (settings.customOnly && settings.customWords.length === 0) {
+    context.addIssue({
+      code: "custom",
+      path: ["customWords"],
+      message: "Add at least one custom word before enabling custom-only mode.",
+    });
+  }
+
+  const normalized = settings.customWords.map((word) => word.toLocaleLowerCase());
+  if (new Set(normalized).size !== normalized.length) {
+    context.addIssue({
+      code: "custom",
+      path: ["customWords"],
+      message: "Custom words must be unique.",
+    });
+  }
+});
+
+export type RoomSettings = z.infer<typeof roomSettingsSchema>;
+export type RoomSettingsPatch = Partial<RoomSettings>;
+export const roomSettingsPatchSchema = z.object({
+  maximumPlayers: roomSettingsSchema.shape.maximumPlayers.optional(),
+  rounds: roomSettingsSchema.shape.rounds.optional(),
+  drawingTime: roomSettingsSchema.shape.drawingTime.optional(),
+  language: roomSettingsSchema.shape.language.optional(),
+  wordChoices: roomSettingsSchema.shape.wordChoices.optional(),
+  hints: roomSettingsSchema.shape.hints.optional(),
+  gameMode: roomSettingsSchema.shape.gameMode.optional(),
+  customWords: roomSettingsSchema.shape.customWords.optional(),
+  customOnly: roomSettingsSchema.shape.customOnly.optional(),
+}).strict();
+
+export const defaultRoomSettings: RoomSettings = {
+  maximumPlayers: 8,
+  rounds: 3,
+  drawingTime: 80,
+  language: "en",
+  wordChoices: 3,
+  hints: 2,
+  gameMode: "normal",
+  customWords: [],
+  customOnly: false,
+};
+
+export const roomPlayerSchema = z.object({
+  playerId: z.string().uuid(),
+  nickname: z.string(),
+  avatarId: z.string(),
+  connectionStatus: z.enum(["connected", "disconnected"]),
+  ready: z.boolean(),
+  joinedAt: z.number().int().nonnegative(),
+  isHost: z.boolean(),
+}).strict();
+
+export type RoomPlayer = z.infer<typeof roomPlayerSchema>;
+
+export const roomSnapshotSchema = z.object({
+  roomId: z.string().uuid(),
+  roomCode: z.string().regex(/^[A-HJ-NP-Z2-9]{6}$/),
+  createdAt: z.number().int().nonnegative(),
+  status: z.literal("waiting"),
+  ownerPlayerId: z.string().uuid(),
+  settings: roomSettingsSchema,
+  players: z.array(roomPlayerSchema),
+  playerCount: z.number().int().nonnegative(),
+}).strict();
+
+export type RoomSnapshot = z.infer<typeof roomSnapshotSchema>;
+
+export const createRoomRequestSchema = z.object({
+  profile: guestProfileSchema,
+}).strict();
+
+export const joinRoomRequestSchema = z.object({
+  roomCode: z.string().trim().min(1).max(12),
+  profile: guestProfileSchema,
+}).strict();
+
+export const readyRequestSchema = z.object({
+  ready: z.boolean(),
+}).strict();
+
+export const updateRoomSettingsRequestSchema = z.object({
+  settings: roomSettingsPatchSchema,
+}).strict();
+
+export const kickPlayerRequestSchema = z.object({
+  targetPlayerId: z.string().uuid(),
+}).strict();
+
+export type CreateRoomRequest = z.infer<typeof createRoomRequestSchema>;
+export type JoinRoomRequest = z.infer<typeof joinRoomRequestSchema>;
+export type ReadyRequest = z.infer<typeof readyRequestSchema>;
+export type UpdateRoomSettingsRequest = z.infer<typeof updateRoomSettingsRequestSchema>;
+export type KickPlayerRequest = z.infer<typeof kickPlayerRequestSchema>;
+
+export type RoomErrorCode =
+  | "INVALID_PAYLOAD"
+  | "INVALID_PROFILE"
+  | "INVALID_ROOM_CODE"
+  | "ROOM_NOT_FOUND"
+  | "ROOM_FULL"
+  | "ROOM_UNAVAILABLE"
+  | "ALREADY_MEMBER"
+  | "ALREADY_IN_ROOM"
+  | "NOT_IN_ROOM"
+  | "NOT_HOST"
+  | "PLAYER_NOT_FOUND"
+  | "CANNOT_KICK_HOST"
+  | "CAPACITY_BELOW_CURRENT"
+  | "INVALID_SETTINGS"
+  | "SESSION_EXPIRED"
+  | "REQUEST_TIMEOUT"
+  | "INTERNAL_ERROR";
+
+export interface RoomActionSuccess {
+  ok: true;
+  room: RoomSnapshot | null;
+  sessionToken?: string;
+  playerId?: string;
+}
+
+export interface RoomActionFailure {
+  ok: false;
+  error: ApiError & { code: RoomErrorCode };
+}
+
+export type RoomActionResult = RoomActionSuccess | RoomActionFailure;
+export type RoomActionAcknowledgement = (result: RoomActionResult) => void;
+
+export interface RoomPlayerEvent {
+  playerId: string;
+  nickname: string;
+}
+
+export interface RoomReadyEvent {
+  playerId: string;
+  ready: boolean;
+}
+
+export interface RoomHostChangedEvent {
+  ownerPlayerId: string;
+}
+
+export interface PresenceUpdateEvent {
+  playerId: string;
+  status: "connected" | "disconnected";
+}
+
+export interface RoomClosedEvent {
+  roomCode: string;
+  reason: string;
+}
+
+export interface RoomSessionExpiredEvent {
+  reason: string;
+}
+
 export interface ClientToServerEvents {
   ping: (payload: PingRequest) => void;
+  "room:create": (payload: CreateRoomRequest, acknowledgement: RoomActionAcknowledgement) => void;
+  "room:join": (payload: JoinRoomRequest, acknowledgement: RoomActionAcknowledgement) => void;
+  "room:leave": (acknowledgement: RoomActionAcknowledgement) => void;
+  "room:ready:set": (payload: ReadyRequest, acknowledgement: RoomActionAcknowledgement) => void;
+  "room:settings:update": (
+    payload: UpdateRoomSettingsRequest,
+    acknowledgement: RoomActionAcknowledgement,
+  ) => void;
+  "room:player:kick": (
+    payload: KickPlayerRequest,
+    acknowledgement: RoomActionAcknowledgement,
+  ) => void;
 }
 
 export interface ServerToClientEvents {
   pong: (payload: PongResponse) => void;
   "server:error": (payload: ErrorPayload) => void;
+  "room:snapshot": (snapshot: RoomSnapshot) => void;
+  "room:player:joined": (payload: RoomPlayerEvent) => void;
+  "room:player:left": (payload: RoomPlayerEvent) => void;
+  "room:player:ready": (payload: RoomReadyEvent) => void;
+  "room:settings:updated": (settings: RoomSettings) => void;
+  "room:host:changed": (payload: RoomHostChangedEvent) => void;
+  "room:error": (payload: ErrorPayload) => void;
+  "room:closed": (payload: RoomClosedEvent) => void;
+  "room:session:expired": (payload: RoomSessionExpiredEvent) => void;
+  "presence:update": (payload: PresenceUpdateEvent) => void;
 }

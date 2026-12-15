@@ -1,10 +1,21 @@
+import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import type { GuestProfile } from "@skribbly/contracts";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
 import { Input } from "@/components/ui/Input";
 import { AvatarSelector } from "@/features/home/AvatarSelector";
+import { JoinRoomModal } from "@/features/rooms/components/JoinRoomModal";
+import { navigate } from "@/services/router";
+import { createRoom } from "@/services/socket/socket";
 import { useAppStore, type GameLanguage } from "@/stores/appStore";
+import { useRoomStore } from "@/stores/roomStore";
 import { AVATARS } from "@/types/avatar";
+
+interface HomePageProps {
+  initialRoomCode?: string;
+}
 
 const LANGUAGES: { value: GameLanguage; label: string }[] = [
   { value: "en", label: "English" },
@@ -38,16 +49,50 @@ function DoodleIllustration() {
   );
 }
 
-export default function HomePage() {
+export default function HomePage({ initialRoomCode = "" }: HomePageProps) {
   const reduceMotion = useReducedMotion();
   const nickname = useAppStore((state) => state.profile.nickname);
   const avatarId = useAppStore((state) => state.profile.avatarId);
   const language = useAppStore((state) => state.profile.language);
   const appError = useAppStore((state) => state.appError);
+  const connectionStatus = useAppStore((state) => state.connection.status);
   const updateNickname = useAppStore((state) => state.updateNickname);
   const selectAvatar = useAppStore((state) => state.selectAvatar);
   const setLanguage = useAppStore((state) => state.setLanguage);
+  const setAppError = useAppStore((state) => state.setAppError);
+  const roomError = useRoomStore((state) => state.error);
+  const roomNotice = useRoomStore((state) => state.notice);
+  const submitting = useRoomStore((state) => state.isSubmitting);
+  const [joinOpen, setJoinOpen] = useState(false);
   const selectedAvatar = AVATARS.find((avatar) => avatar.id === avatarId) ?? AVATARS[0];
+
+  const profile: GuestProfile = {
+    nickname,
+    avatarId,
+    language,
+  };
+
+  async function handleCreateRoom() {
+    setAppError(null);
+    if (!nickname.trim()) {
+      setAppError("Add a nickname before creating your room.");
+      return;
+    }
+    if (connectionStatus !== "connected") {
+      setAppError("Wait until the game server is connected, then try again.");
+      return;
+    }
+
+    const result = await createRoom(profile);
+    if (result.ok && result.room) {
+      navigate("/room/" + result.room.roomCode);
+    }
+  }
+
+  function handleJoinClose() {
+    setJoinOpen(false);
+    if (initialRoomCode) navigate("/");
+  }
 
   return (
     <main className="home-shell">
@@ -128,6 +173,8 @@ export default function HomePage() {
                 <p className="field__hint">You can change this later.</p>
               </div>
               {appError ? <p className="inline-error" role="alert">{appError}</p> : null}
+              {roomError ? <p className="inline-error" role="alert">{roomError}</p> : null}
+              {roomNotice ? <p className="room-home-notice" role="status">{roomNotice}</p> : null}
               <div className="save-note"><span>✓</span> Your details are saved on this device.</div>
             </div>
 
@@ -140,6 +187,29 @@ export default function HomePage() {
               </div>
             </div>
           </div>
+
+          {initialRoomCode ? (
+            <div className="invite-banner">
+              <span aria-hidden="true">✉</span>
+              <span>You've been invited to room <strong>{initialRoomCode}</strong>. Choose your nickname, then join the crew.</span>
+            </div>
+          ) : null}
+          <div className="home-room-actions">
+            <Button
+              className="create-room-button"
+              disabled={submitting || connectionStatus !== "connected"}
+              onClick={() => void handleCreateRoom()}
+            >
+              {submitting ? "Making your room..." : "＋ Create a room"}
+            </Button>
+            <Button
+              onClick={() => setJoinOpen(true)}
+              variant="secondary"
+            >
+              Join with a code
+            </Button>
+          </div>
+          <p className="room-action-caption">Private rooms, shared with your people. No account needed.</p>
         </Card>
       </section>
 
@@ -147,6 +217,14 @@ export default function HomePage() {
         <span>Made for friends, doodlers, and brave guessers.</span>
         <span className="footer-doodle">✳ &nbsp; scribble responsibly &nbsp; ✳</span>
       </footer>
+
+      <JoinRoomModal
+        initialRoomCode={initialRoomCode}
+        onClose={handleJoinClose}
+        onJoined={(roomCode) => navigate("/room/" + roomCode)}
+        open={joinOpen}
+        profile={profile}
+      />
     </main>
   );
 }

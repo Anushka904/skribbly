@@ -1,16 +1,337 @@
-import type { Server } from "socket.io";
-import type { ClientToServerEvents, ServerToClientEvents } from "@skribbly/contracts";
+import type { Server, Socket } from "socket.io";
+import type { ClientToServerEvents, ErrorPayload, RoomErrorCode, RoomSnapshot, ServerToClientEvents } from "@skribbly/contracts";
+import {
+  createRoomRequestSchema,
+  joinRoomRequestSchema,
+  kickPlayerRequestSchema,
+  readyRequestSchema,
+  updateRoomSettingsRequestSchema,
+  type RoomActionAcknowledgement,
+} from "@skribbly/contracts";
+import { RoomManager } from "../../modules/rooms/RoomManager.js";
 import { registerPingHandler } from "./pingHandler.js";
 
 type SkribblyServer = Server<ClientToServerEvents, ServerToClientEvents>;
+type SkribblySocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
-export function registerSocketHandlers(io: SkribblyServer): void {
+const HOST_RECONNECT_GRACE_MS = 20_000;
+const PLAYER_RECONNECT_GRACE_MS = 60_000;
+
+function socketRoom(roomId: string): string {
+  return "room:" + roomId;
+}
+
+function sendFailure(
+  acknowledgement: RoomActionAcknowledgement,
+  code: RoomErrorCode,
+  message: string,
+): void {
+  acknowledgement({ ok: false, error: { code, message } });
+}
+
+function clearPlayerTimers(
+  playerId: string,
+  hostTimers: Map<string, NodeJS.Timeout>,
+  playerTimers: Map<string, NodeJS.Timeout>,
+): void {
+  const hostTimer = hostTimers.get(playerId);
+  if (hostTimer) clearTimeout(hostTimer);
+  hostTimers.delete(playerId);
+
+  const playerTimer = playerTimers.get(playerId);
+  if (playerTimer) clearTimeout(playerTimer);
+  playerTimers.delete(playerId);
+}
+
+function emitRoomSnapshot(io: SkribblyServer, roomId: string, snapshot: RoomSnapshot): void {
+  io.to(socketRoom(roomId)).emit("room:snapshot", snapshot);
+}
+
+export interface RoomSocketRuntime {
+  roomManager: RoomManager;
+  dispose: () => void;
+}
+
+export function registerSocketHandlers(io: SkribblyServer): RoomSocketRuntime {
+  const rooms = new RoomManager();
+  const hostTransferTimers = new Map<string, NodeJS.Timeout>();
+  const playerCleanupTimers = new Map<string, NodeJS.Timeout>();
+
   io.on("connection", (socket) => {
     console.info("[socket] Client connected:", socket.id);
     registerPingHandler(socket);
 
+    const sessionToken =
+      typeof socket.handshake.auth?.sessionToken === "string"
+        ? socket.handshake.auth.sessionToken
+        : null;
+
+    if (sessionToken) {
+      const resumed = rooms.resumeSession(sessionToken, socket.id);
+      if (!resumed) {
+        socket.emit("room:session:expired", {
+          reason: "Your previous room session is no longer available. Join the room again.",
+        });
+      } else {
+        clearPlayerTimers(resumed.playerId, hostTransferTimers, playerCleanupTimers);
+        socket.data.playerId = resumed.playerId;
+        socket.data.roomId = resumed.roomId;
+        const previousSocket = resumed.previousSocketId
+          ? io.sockets.sockets.get(resumed.previousSocketId)
+          : undefined;
+
+        if (previousSocket && previousSocket.id !== socket.id) {
+          previousSocket.disconnect(true);
+        }
+
+        awaitJoin(socket, resumed.roomId);
+        socket.emit("room:snapshot", resumed.room);
+        emitRoomSnapshot(io, resumed.roomId, resumed.room);
+        io.to(socketRoom(resumed.roomId)).emit("presence:update", {
+          playerId: resumed.playerId,
+          status: "connected",
+        });
+      }
+    }
+
+    socket.on("room:create", async (payload, acknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const parsed = createRoomRequestSchema.safeParse(payload);
+      if (!parsed.success) {
+        sendFailure(acknowledgement, "INVALID_PROFILE", parsed.error.issues[0]?.message ?? "Your profile is invalid.");
+        return;
+      }
+
+      const result = rooms.createRoom(socket.id, parsed.data.profile);
+      if (!result.ok || !result.room || !result.playerId) {
+        acknowledgement(result);
+        return;
+      }
+
+      socket.data.playerId = result.playerId;
+      socket.data.roomId = result.room.roomId;
+      await socket.join(socketRoom(result.room.roomId));
+      socket.emit("room:snapshot", result.room);
+      acknowledgement(result);
+    });
+
+    socket.on("room:join", async (payload, acknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const parsed = joinRoomRequestSchema.safeParse(payload);
+      if (!parsed.success) {
+        sendFailure(acknowledgement, "INVALID_PAYLOAD", parsed.error.issues[0]?.message ?? "The join request is invalid.");
+        return;
+      }
+
+      const result = rooms.joinRoom(socket.id, parsed.data.roomCode, parsed.data.profile);
+      if (!result.ok || !result.room || !result.playerId) {
+        acknowledgement(result);
+        return;
+      }
+
+      socket.data.playerId = result.playerId;
+      socket.data.roomId = result.room.roomId;
+      await socket.join(socketRoom(result.room.roomId));
+      emitRoomSnapshot(io, result.room.roomId, result.room);
+      socket.to(socketRoom(result.room.roomId)).emit("room:player:joined", {
+        playerId: result.playerId,
+        nickname: parsed.data.profile.nickname,
+      });
+      acknowledgement(result);
+    });
+
+    socket.on("room:ready:set", (payload, acknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const parsed = readyRequestSchema.safeParse(payload);
+      if (!parsed.success) {
+        sendFailure(acknowledgement, "INVALID_PAYLOAD", "The ready status must be true or false.");
+        return;
+      }
+
+      const result = rooms.setReady(socket.id, parsed.data.ready);
+      if (result.ok && result.room) {
+        emitRoomSnapshot(io, result.room.roomId, result.room);
+        io.to(socketRoom(result.room.roomId)).emit("room:player:ready", {
+          playerId: socket.data.playerId ?? "",
+          ready: parsed.data.ready,
+        });
+      }
+      acknowledgement(result);
+    });
+
+    socket.on("room:settings:update", (payload, acknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const parsed = updateRoomSettingsRequestSchema.safeParse(payload);
+      if (!parsed.success) {
+        sendFailure(acknowledgement, "INVALID_SETTINGS", parsed.error.issues[0]?.message ?? "The room settings are invalid.");
+        return;
+      }
+
+      const result = rooms.updateSettings(socket.id, parsed.data.settings);
+      if (result.ok && result.room) {
+        emitRoomSnapshot(io, result.room.roomId, result.room);
+        io.to(socketRoom(result.room.roomId)).emit("room:settings:updated", result.room.settings);
+      }
+      acknowledgement(result);
+    });
+
+    socket.on("room:leave", async (acknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const previous = rooms.getRoomSnapshotBySocket(socket.id);
+      const player = previous?.players.find((entry) => entry.playerId === socket.data.playerId);
+      const roomId = socket.data.roomId;
+
+      const result = rooms.leaveRoom(socket.id);
+      if (result.ok) {
+        if (roomId) await socket.leave(socketRoom(roomId));
+        delete socket.data.playerId;
+        delete socket.data.roomId;
+
+        if (result.room && roomId) {
+          emitRoomSnapshot(io, roomId, result.room);
+          if (player) {
+            io.to(socketRoom(roomId)).emit("room:player:left", {
+              playerId: player.playerId,
+              nickname: player.nickname,
+            });
+          }
+          if (previous && result.room.ownerPlayerId !== previous.ownerPlayerId) {
+            io.to(socketRoom(roomId)).emit("room:host:changed", {
+              ownerPlayerId: result.room.ownerPlayerId,
+            });
+          }
+        }
+      }
+      acknowledgement(result);
+    });
+
+    socket.on("room:player:kick", async (payload, acknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const parsed = kickPlayerRequestSchema.safeParse(payload);
+      if (!parsed.success) {
+        sendFailure(acknowledgement, "INVALID_PAYLOAD", "Select a valid player to remove.");
+        return;
+      }
+
+      const previous = rooms.getRoomSnapshotBySocket(socket.id);
+      const kickedResult = rooms.kickPlayer(socket.id, parsed.data.targetPlayerId);
+      if (!kickedResult.result.ok || !kickedResult.kicked) {
+        acknowledgement(kickedResult.result);
+        return;
+      }
+
+      const kicked = kickedResult.kicked;
+      clearPlayerTimers(kicked.targetPlayerId, hostTransferTimers, playerCleanupTimers);
+      const targetSocket = kicked.targetSocketId
+        ? io.sockets.sockets.get(kicked.targetSocketId)
+        : undefined;
+
+      if (targetSocket) {
+        targetSocket.emit("room:error", {
+          code: "KICKED",
+          message: "The room host removed you from this room.",
+        } satisfies ErrorPayload);
+        await targetSocket.leave(socketRoom(kicked.room.roomId));
+        delete targetSocket.data.playerId;
+        delete targetSocket.data.roomId;
+        targetSocket.disconnect(true);
+      }
+
+      emitRoomSnapshot(io, kicked.room.roomId, kicked.room);
+      io.to(socketRoom(kicked.room.roomId)).emit("room:player:left", {
+        playerId: kicked.targetPlayerId,
+        nickname: kicked.targetNickname,
+      });
+      if (previous && kicked.room.ownerPlayerId !== previous.ownerPlayerId) {
+        io.to(socketRoom(kicked.room.roomId)).emit("room:host:changed", {
+          ownerPlayerId: kicked.room.ownerPlayerId,
+        });
+      }
+      acknowledgement(kickedResult.result);
+    });
+
     socket.on("disconnect", (reason) => {
+      const disconnected = rooms.disconnectPlayer(socket.id);
       console.info("[socket] Client disconnected:", socket.id, reason);
+      if (!disconnected) return;
+
+      delete socket.data.playerId;
+      delete socket.data.roomId;
+
+      emitRoomSnapshot(io, disconnected.roomId, disconnected.room);
+      io.to(socketRoom(disconnected.roomId)).emit("presence:update", {
+        playerId: disconnected.playerId,
+        status: "disconnected",
+      });
+
+      const existingPlayerTimer = playerCleanupTimers.get(disconnected.playerId);
+      if (existingPlayerTimer) clearTimeout(existingPlayerTimer);
+
+      const cleanupTimer = setTimeout(() => {
+        playerCleanupTimers.delete(disconnected.playerId);
+        const removed = rooms.removeExpiredPlayer(disconnected.roomId, disconnected.playerId);
+        if (!removed) return;
+
+        const hostTimer = hostTransferTimers.get(disconnected.playerId);
+        if (hostTimer) clearTimeout(hostTimer);
+        hostTransferTimers.delete(disconnected.playerId);
+
+        if (removed.closed) {
+          io.to(socketRoom(removed.roomId)).emit("room:closed", {
+            roomCode: removed.roomCode,
+            reason: "The room is now empty.",
+          });
+          return;
+        }
+
+        if (removed.room) {
+          emitRoomSnapshot(io, removed.roomId, removed.room);
+          io.to(socketRoom(removed.roomId)).emit("room:player:left", {
+            playerId: removed.playerId,
+            nickname: removed.nickname,
+          });
+          if (removed.newOwnerPlayerId) {
+            io.to(socketRoom(removed.roomId)).emit("room:host:changed", {
+              ownerPlayerId: removed.newOwnerPlayerId,
+            });
+          }
+        }
+      }, PLAYER_RECONNECT_GRACE_MS);
+      playerCleanupTimers.set(disconnected.playerId, cleanupTimer);
+
+      if (disconnected.wasHost) {
+        const existingHostTimer = hostTransferTimers.get(disconnected.playerId);
+        if (existingHostTimer) clearTimeout(existingHostTimer);
+
+        const hostTimer = setTimeout(() => {
+          hostTransferTimers.delete(disconnected.playerId);
+          const snapshot = rooms.transferHostIfDisconnected(
+            disconnected.roomId,
+            disconnected.playerId,
+          );
+          if (!snapshot) return;
+
+          emitRoomSnapshot(io, disconnected.roomId, snapshot);
+          io.to(socketRoom(disconnected.roomId)).emit("room:host:changed", {
+            ownerPlayerId: snapshot.ownerPlayerId,
+          });
+        }, HOST_RECONNECT_GRACE_MS);
+        hostTransferTimers.set(disconnected.playerId, hostTimer);
+      }
     });
   });
+
+  function awaitJoin(socket: SkribblySocket, roomId: string): void {
+    void socket.join(socketRoom(roomId));
+  }
+
+  return {
+    roomManager: rooms,
+    dispose: () => {
+      for (const timer of hostTransferTimers.values()) clearTimeout(timer);
+      for (const timer of playerCleanupTimers.values()) clearTimeout(timer);
+      hostTransferTimers.clear();
+      playerCleanupTimers.clear();
+    },
+  };
 }

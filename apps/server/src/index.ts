@@ -15,6 +15,7 @@ function shutdown(signal: NodeJS.Signals): void {
   shuttingDown = true;
   console.info("[server] Received " + signal + "; closing active connections.");
 
+  application.disposeSocketRuntime();
   const forceExit = setTimeout(() => {
     console.error("[server] Graceful shutdown timed out.");
     process.exit(1);

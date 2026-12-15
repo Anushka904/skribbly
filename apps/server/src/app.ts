@@ -3,8 +3,12 @@ import express, { type Express } from "express";
 import { createServer as createHttpServer } from "node:http";
 import { Server as SocketIOServer } from "socket.io";
 import type { ClientToServerEvents, ServerToClientEvents } from "@skribbly/contracts";
+import type { RoomManager } from "./modules/rooms/RoomManager.js";
+import {
+  registerSocketHandlers,
+  type RoomSocketRuntime,
+} from "./socket/handlers/index.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
-import { registerSocketHandlers } from "./socket/handlers/index.js";
 
 export interface ApplicationOptions {
   clientOrigin?: string;
@@ -14,6 +18,8 @@ export interface SkribblyApplication {
   app: Express;
   httpServer: ReturnType<typeof createHttpServer>;
   io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
+  roomManager: RoomManager;
+  disposeSocketRuntime: () => void;
 }
 
 export function createExpressApp(clientOrigin: string): Express {
@@ -46,6 +52,12 @@ export function createApplicationServer(
     transports: ["websocket", "polling"],
   });
 
-  registerSocketHandlers(io);
-  return { app, httpServer, io };
+  const runtime: RoomSocketRuntime = registerSocketHandlers(io);
+  return {
+    app,
+    httpServer,
+    io,
+    roomManager: runtime.roomManager,
+    disposeSocketRuntime: runtime.dispose,
+  };
 }

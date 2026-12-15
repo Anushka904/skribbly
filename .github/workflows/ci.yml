@@ -27,14 +27,7 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
-      - name: Save generated workspace lockfile
-        uses: actions/upload-artifact@v4
-        with:
-          name: generated-pnpm-lockfile
-          path: pnpm-lock.yaml
-          if-no-files-found: error
-          retention-days: 2
+        run: pnpm install --frozen-lockfile
       - name: Lint
         run: pnpm lint
       - name: Type-check

@@ -1,22 +1,39 @@
 # Skribbly
 
-Skribbly is a real-time multiplayer drawing and guessing game inspired by the playful spirit of Skribbl.io. The project is being built in phases, with a server-authoritative game engine and a hand-drawn, paper-inspired browser interface.
+Skribbly is a real-time multiplayer drawing and guessing game inspired by the playful spirit of Skribbl.io. It is being built in phases with a server-authoritative game engine and a hand-drawn, paper-inspired browser interface.
 
-## Phase 1 foundation
+## Current implementation
 
-This phase establishes the pnpm monorepo, strict TypeScript applications, shared contracts, a framework-independent game-engine package scaffold, an Express and Socket.IO server, the centralized browser socket service, a persisted Zustand application store, the initial home screen, and a Chromium browser smoke test.
+### Phase 1 — foundation
 
-The initial home screen lets a guest choose a nickname, avatar, and language. It deliberately does not show room or start-game controls before those features exist.
+- pnpm TypeScript monorepo
+- React, Vite, Tailwind CSS, Motion, Zustand
+- Express and Socket.IO server
+- Shared socket contracts and Zod validation
+- Guest profile and preferences
+- Server health endpoint and ping/pong connection check
+
+### Phase 2 — rooms and lobby
+
+- Private room creation with collision-checked six-character codes
+- Joining by room code or invitation URL
+- Server-issued stable guest session credentials for lobby reconnection
+- Server-owned room/player membership, presence, readiness and settings
+- Host-only settings updates and basic kick controls
+- Host transfer after a 20-second disconnect grace period
+- Disconnected member expiry after 60 seconds
+- Responsive lobby, player cards, copy/share invitation controls
+- Three-independent-browser Playwright lobby scenario and real Socket.IO integration tests
+
+The backend is a single process with an in-memory room store. Active rooms and sessions are intentionally lost on server restart. Redis, PostgreSQL, accounts, public matchmaking, drawing and gameplay are not yet implemented.
 
 ## Technology stack
 
-- React, TypeScript, Vite, Tailwind CSS v4, Motion, and Zustand
-- Node.js, Express 5, Socket.IO, and Zod
+- React 19, TypeScript, Vite, Tailwind CSS v4, Motion, Zustand
+- Node.js, Express 5, Socket.IO, Zod
 - pnpm workspaces
-- Vitest for unit and HTTP/Socket.IO integration tests
-- Playwright for real-browser end-to-end smoke testing
-
-Redis, PostgreSQL, Prisma, accounts, rooms, matchmaking, and gameplay are intentionally deferred to later phases.
+- Vitest for unit and integration tests
+- Playwright for real-browser end-to-end tests
 
 ## Repository structure
 
@@ -24,9 +41,9 @@ Redis, PostgreSQL, Prisma, accounts, rooms, matchmaking, and gameplay are intent
     apps/server              Express and Socket.IO server
     packages/contracts      Shared event types and Zod schemas
     packages/game-engine    Framework-independent game rules package
-    docs                     Architecture and event documentation
+    docs                     Architecture and socket event documentation
 
-The dependency direction is apps -> packages. Shared packages never import application code. The game engine remains independent of React, Express, Socket.IO, and persistence.
+The dependency direction is apps -> packages. Shared packages never import application code. The game engine remains independent of UI, networking and persistence.
 
 ## Prerequisites
 
@@ -44,9 +61,7 @@ From the repository root in Windows PowerShell:
     pnpm install
     Copy-Item .env.example .env
 
-If Corepack is unavailable, install the pinned package manager with:
-
-    npm install --global pnpm@12.29.0
+The committed pnpm-lock.yaml makes installs reproducible. Use "pnpm install --frozen-lockfile" for a strict dependency install after the first setup.
 
 ## Environment variables
 
@@ -59,7 +74,7 @@ Copy .env.example to .env in the repository root.
 | CLIENT_ORIGIN | http://localhost:5173 | Browser origin allowed by HTTP and Socket.IO CORS |
 | VITE_SERVER_URL | http://localhost:3001 | Backend URL used by the browser socket service |
 
-These are local development values only. Do not commit .env or place credentials in VITE_ variables. The VITE_SERVER_URL value is public browser configuration, not a secret.
+Do not commit .env or place credentials in VITE_ variables. VITE_SERVER_URL is public browser configuration, not a secret.
 
 ## Run the application
 
@@ -77,15 +92,20 @@ Terminal 2 — frontend:
 
     pnpm dev:web
 
-Open http://localhost:5173. The server health endpoint is http://localhost:3001/health.
+Open http://localhost:5173. The API health endpoint is http://localhost:3001/health.
 
-The frontend opens one Socket.IO connection and sends a typed ping after connecting. A successful pong updates the Zustand round-trip display. If the server stops, the UI shows a reconnecting or disconnected state; Socket.IO retries according to the configured policy.
+## How rooms work
 
-## Shared contracts
+1. Enter a nickname and select an avatar on the home page.
+2. Create a room, or choose Join with a code.
+3. Share the six-character code or invitation URL (/room/AB12CD).
+4. Players see the same lobby roster, readiness and settings.
+5. The host can change settings and remove regular members. Everyone can toggle their own ready status.
+6. Leave the room using the lobby's Leave room control.
 
-packages/contracts exports the client-to-server and server-to-client Socket.IO event maps, request/response types, and Zod schemas. Both applications depend on this workspace package. Root commands build contracts before starting or checking dependent applications.
+The correct room snapshot is sent only to current room members. The browser receives an opaque server-issued room session token and stores it in localStorage for reconnecting after refresh. The server does not trust the browser's stored player ID; the token is resolved against the in-memory session registry. Socket IDs are transport identifiers and are not used as player identities.
 
-packages/game-engine is deliberately only a scaffold in Phase 1. Deterministic game rules and the authoritative state machine arrive in Phase 3.
+A player who disconnects is marked offline and unready. The host transfer grace period is 20 seconds; disconnected membership expires after 60 seconds. Reconnecting within the grace period restores the same player. These timers are process-local and do not survive a server restart.
 
 ## Quality checks
 
@@ -94,7 +114,7 @@ packages/game-engine is deliberately only a scaffold in Phase 1. Deterministic g
     pnpm test
     pnpm build
 
-For the real browser smoke test, install Chromium once:
+For browser tests, install Chromium once:
 
     pnpm exec playwright install chromium
 
@@ -102,14 +122,11 @@ Then run:
 
     pnpm test:e2e
 
-The Playwright test starts the backend and frontend, opens Chromium, waits for the real Socket.IO ping/pong status, checks round-trip latency, changes nickname/avatar/language, reloads the page, and verifies those preferences persist. CI installs Chromium with its Linux system dependencies and runs this test automatically.
+The room Playwright test opens three independent browser contexts (separate pages, cookies and local storage), creates a private room in one, joins by code in another and invitation URL in the third, verifies synchronized player presence and readiness, changes a host setting and checks it in both guest browsers, reloads one guest to verify session restoration, then leaves and verifies roster updates.
 
-The Vitest server integration test starts an ephemeral HTTP server, checks /health, opens a real Socket.IO client connection, sends ping, and asserts the matching pong response.
+The Vitest room integration test uses three independent Socket.IO clients against a real in-process HTTP/Socket.IO server. It exercises create, join, snapshot synchronization, readiness, settings propagation, non-host permission rejection, invalid codes, duplicate membership and leave behavior.
 
-## Development notes
+## Documentation
 
-- The backend starts as one process. No Redis or database is required in Phase 1.
-- Guest profile preferences are stored in browser localStorage.
-- Only profile and preference data are persisted. Room and gameplay state will have separate stores later.
-- The server validates all ping payloads using the shared Zod schema.
-- See docs/architecture.md and docs/socket-events.md for the current boundaries and event contract.
+- docs/architecture.md — module boundaries, room lifecycle and reconnection model
+- docs/socket-events.md — shared typed socket event contract
