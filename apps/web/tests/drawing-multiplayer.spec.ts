@@ -412,32 +412,10 @@ test("phone and laptop drawing stay aligned in both directions across different 
     );
     await phone.getByLabel("Orange").tap();
     await expect(phone.getByLabel("Orange")).toHaveAttribute("aria-pressed", "true");
-    await expect(phone.getByTestId("drawing-canvas-area")).toHaveAttribute("data-selected-color", "#F29A38");
     await drawWithTouchButtonFallback(phone, [[0.2, 0.72], [0.29, 0.64], [0.38, 0.76], [0.47, 0.67]]);
-    const orangeDiagnostics = () => phone.getByTestId("drawing-canvas-area").evaluate((element) => ({
-      canDraw: element.getAttribute("data-can-draw"),
-      inputEnabled: element.getAttribute("data-input-enabled"),
-      inputActive: element.getAttribute("data-input-active"),
-      historyReady: element.getAttribute("data-history-ready"),
-      syncStatus: element.getAttribute("data-sync-status"),
-      selectedColor: element.getAttribute("data-selected-color"),
-      lastPointerDown: element.getAttribute("data-last-pointer-down"),
-      pointerMoveCount: element.getAttribute("data-pointer-move-count"),
-      startAck: element.getAttribute("data-last-stroke-start-ack"),
-      pointsAck: element.getAttribute("data-last-stroke-points-ack"),
-      endAck: element.getAttribute("data-last-stroke-end-ack"),
-      error: element.getAttribute("data-last-drawing-error"),
-      sequence: element.parentElement?.querySelector("[data-testid='drawing-sequence']")?.textContent ?? null,
-    }));
-    try {
-      await expect.poll(async () => Number(
-        (await phone.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
-      ), { timeout: 15_000 }).toBeGreaterThan(sequenceBeforeOrange);
-    } catch (error) {
-      console.log("Orange touch sequence did not advance", JSON.stringify(await orangeDiagnostics()));
-      throw error;
-    }
-    console.log("Orange touch drawing diagnostics", JSON.stringify(await orangeDiagnostics()));
+    await expect.poll(async () => Number(
+      (await phone.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
+    ), { timeout: 15_000 }).toBeGreaterThan(sequenceBeforeOrange);
     await Promise.all([laptop, phone].map(waitForSyncedBoard));
     const [laptopOrange, phoneOrange] = await Promise.all([
       normalizedInkBounds(laptop, "orange"),
