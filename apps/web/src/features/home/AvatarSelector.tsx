@@ -21,8 +21,10 @@ export function AvatarSelector({ selectedAvatarId, onSelect }: AvatarSelectorPro
             className={"avatar-choice " + avatar.background + (selected ? " is-selected" : "")}
             onClick={() => onSelect(avatar.id)}
             type="button"
-            whileHover={reduceMotion ? undefined : { y: -3, rotate: selected ? 0 : -2 }}
-            whileTap={reduceMotion ? undefined : { scale: 0.94 }}
+            {...(reduceMotion ? {} : {
+              whileHover: { y: -3, rotate: selected ? 0 : -2 },
+              whileTap: { scale: 0.94 },
+            })}
           >
             <span aria-hidden="true" className="avatar-choice__emoji">{avatar.emoji}</span>
             <span className="avatar-choice__label">{avatar.label}</span>

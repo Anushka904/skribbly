@@ -68,10 +68,12 @@ export default function HomePage() {
 
       <section className="home-hero">
         <motion.div
-          animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
           className="hero-copy"
-          initial={reduceMotion ? undefined : { opacity: 0, y: 14 }}
           transition={{ duration: 0.55, ease: "easeOut" }}
+          {...(reduceMotion ? {} : {
+            initial: { opacity: 0, y: 14 },
+            animate: { opacity: 1, y: 0 },
+          })}
         >
           <div className="eyebrow"><span className="eyebrow__star">✳</span> THE DOODLE CLUB IS OPEN</div>
           <h1>Make a mess.<br /><span>Guess the rest.</span></h1>

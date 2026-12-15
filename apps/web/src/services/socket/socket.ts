@@ -1,5 +1,10 @@
 import { io, type Socket } from "socket.io-client";
-import type { ClientToServerEvents, ServerToClientEvents } from "@skribbly/contracts";
+import type {
+  ClientToServerEvents,
+  ErrorPayload,
+  PongResponse,
+  ServerToClientEvents,
+} from "@skribbly/contracts";
 import { useAppStore } from "@/stores/appStore";
 
 type SkribblySocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -19,7 +24,7 @@ export function connectSocket(): SkribblySocket {
   store.setConnectionStatus("connecting");
   store.setConnectionError(null);
 
-  const instance = io<ServerToClientEvents, ClientToServerEvents>(getServerUrl(), {
+  const instance = io(getServerUrl(), {
     autoConnect: false,
     reconnection: true,
     reconnectionAttempts: 10,
@@ -27,7 +32,7 @@ export function connectSocket(): SkribblySocket {
     reconnectionDelayMax: 5_000,
     timeout: 10_000,
     transports: ["websocket", "polling"],
-  });
+  }) as SkribblySocket;
 
   const handleConnect = () => {
     const connectedAt = Date.now();
@@ -54,13 +59,13 @@ export function connectSocket(): SkribblySocket {
     currentStore.setConnectionError(error.message);
   };
 
-  const handlePong = (payload: { clientSentAt: number; nonce: string; serverTime: number }) => {
+  const handlePong = (payload: PongResponse) => {
     const currentStore = useAppStore.getState();
     currentStore.setConnectionLatency(Math.max(0, Date.now() - payload.clientSentAt));
     currentStore.setConnectionError(null);
   };
 
-  const handleServerError = (payload: { code: string; message: string }) => {
+  const handleServerError = (payload: ErrorPayload) => {
     useAppStore.getState().setConnectionError(payload.message);
   };
 

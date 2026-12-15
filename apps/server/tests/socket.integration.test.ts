@@ -26,10 +26,10 @@ describe("HTTP and Socket.IO foundation", () => {
       throw new Error("The integration test server did not expose a TCP port.");
     }
     serverUrl = "http://127.0.0.1:" + address.port;
-    client = createSocketClient<ServerToClientEvents, ClientToServerEvents>(serverUrl, {
+    client = createSocketClient(serverUrl, {
       transports: ["websocket"],
       reconnection: false,
-    });
+    }) as TestClient;
 
     await new Promise<void>((resolve, reject) => {
       client?.once("connect", () => resolve());
