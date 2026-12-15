@@ -99,7 +99,14 @@ export default function GamePage() {
           <ConnectionStatus />
           <span className={"game-timer" + (secondsRemaining !== null && secondsRemaining <= 5 ? " is-urgent" : "")}>
             <span aria-hidden="true">◷</span>
+            <motion.span
+            key={secondsRemaining ?? "no-timer"}
+            initial={reduceMotion ? false : { opacity: 0, y: 2 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={getMotionTransition(reduceMotion, "fast")}
+          >
             {secondsRemaining === null ? "—:—" : formatTime(secondsRemaining)}
+          </motion.span>
           </span>
         </div>
       </header>
@@ -157,15 +164,24 @@ export default function GamePage() {
             </p>
             {canChoose ? (
               <div className="game-word-options" data-testid="word-options">
-                {wordChoices.map((word) => (
-                  <Button
+                {wordChoices.map((word, index) => (
+                  <motion.div
                     key={word}
-                    disabled={submitting}
-                    onClick={() => void handleChooseWord(word)}
-                    variant="secondary"
+                    initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      ...getMotionTransition(reduceMotion, "fast"),
+                      delay: reduceMotion ? 0 : index * 0.035,
+                    }}
                   >
-                    {word}
-                  </Button>
+                    <Button
+                      disabled={submitting}
+                      onClick={() => void handleChooseWord(word)}
+                      variant="secondary"
+                    >
+                      {word}
+                    </Button>
+                  </motion.div>
                 ))}
               </div>
             ) : isDrawer ? (
