@@ -440,7 +440,10 @@ export class GameSessionManager {
       || active.session.state.phaseStartedAt === null
     ) return;
 
-    const version = active.session.state.stateVersion;
+    const gameId = active.session.state.gameId;
+    const roundNumber = active.session.state.roundNumber;
+    const turnNumber = active.session.state.turnNumber;
+    const drawerPlayerId = active.session.state.drawerPlayerId;
     const duration = active.session.drawingDurationMs;
     for (let index = 0; index < count; index += 1) {
       const delay = Math.floor(duration * (index + 1) / (count + 1));
@@ -449,7 +452,10 @@ export class GameSessionManager {
         if (
           current !== active
           || current.session.state.phase !== "DRAWING"
-          || current.session.state.stateVersion !== version
+          || current.session.state.gameId !== gameId
+          || current.session.state.roundNumber !== roundNumber
+          || current.session.state.turnNumber !== turnNumber
+          || current.session.state.drawerPlayerId !== drawerPlayerId
           || current.session.state.phaseEndsAt === null
           || this.now() >= current.session.state.phaseEndsAt
           || !current.session.secretWord
@@ -573,6 +579,9 @@ export class GameSessionManager {
       .map((player) => player.playerId) ?? [];
 
     if (connected.length < 2) {
+      if (wasDrawer && wasDrawing) {
+        this.emitRoundSummary(roomId, active, previousDrawerId, previousSecretWord, "drawer_disconnected");
+      }
       this.finishSession(roomId, active);
       return;
     }
@@ -749,6 +758,13 @@ export class GameSessionManager {
     active.clock.cancel();
     this.cancelHintTasks(active);
     this.clearDrawerGraceTimer(roomId);
+    if (active.session.state.phase === "DRAWING") {
+      const drawerPlayerId = active.session.state.drawerPlayerId;
+      const correctWord = active.session.secretWord;
+      active.session = finishDrawing(active.session, this.now());
+      this.broadcastState(roomId, active, "round-ended");
+      this.emitRoundSummary(roomId, active, drawerPlayerId, correctWord, "player_removed");
+    }
     if (stampNow) {
       active.session = {
         ...active.session,

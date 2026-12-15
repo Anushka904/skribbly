@@ -29,20 +29,35 @@ export function normalizeGuess(value: string, language: GameLanguage): string {
 export function editDistance(left: string, right: string): number {
   const a = Array.from(left);
   const b = Array.from(right);
-  if (a.length > b.length) return editDistance(right, left);
-  let previous = Array.from({ length: a.length + 1 }, (_, index) => index);
-  for (let row = 1; row <= b.length; row += 1) {
-    const current = [row];
-    for (let column = 1; column <= a.length; column += 1) {
-      current[column] = Math.min(
-        current[column - 1]! + 1,
-        previous[column]! + 1,
-        previous[column - 1]! + (a[column - 1] === b[row - 1] ? 0 : 1),
+  const matrix = Array.from(
+    { length: a.length + 1 },
+    () => Array<number>(b.length + 1).fill(0),
+  );
+  for (let row = 0; row <= a.length; row += 1) matrix[row]![0] = row;
+  for (let column = 0; column <= b.length; column += 1) matrix[0]![column] = column;
+
+  // Optimal-string-alignment Damerau-Levenshtein also counts one adjacent
+  // transposition as a single typo (for example, "butterfyl" vs "butterfly").
+  for (let row = 1; row <= a.length; row += 1) {
+    for (let column = 1; column <= b.length; column += 1) {
+      const substitution = a[row - 1] === b[column - 1] ? 0 : 1;
+      let distance = Math.min(
+        matrix[row - 1]![column]! + 1,
+        matrix[row]![column - 1]! + 1,
+        matrix[row - 1]![column - 1]! + substitution,
       );
+      if (
+        row > 1
+        && column > 1
+        && a[row - 1] === b[column - 2]
+        && a[row - 2] === b[column - 1]
+      ) {
+        distance = Math.min(distance, matrix[row - 2]![column - 2]! + 1);
+      }
+      matrix[row]![column] = distance;
     }
-    previous = current;
   }
-  return previous[a.length]!;
+  return matrix[a.length]![b.length]!;
 }
 
 /** Conservative close-guess matching; intentionally avoids fuzzy matches on short words. */
@@ -58,15 +73,22 @@ export function isCloseGuess(guess: string, secret: string): boolean {
 }
 
 export function splitGraphemes(value: string): string[] {
+  if (typeof Intl.Segmenter === "function") {
+    return Array.from(
+      new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value),
+      (entry) => entry.segment,
+    );
+  }
+
   const result: string[] = [];
+  let joinNext = false;
   for (const point of Array.from(value)) {
-    if (/\p{M}/u.test(point) && result.length > 0) {
-      result[result.length - 1] += point;
-    } else if (point === "\u200d" && result.length > 0) {
+    if (result.length > 0 && (joinNext || /\p{M}/u.test(point) || point === "\u200d")) {
       result[result.length - 1] += point;
     } else {
       result.push(point);
     }
+    joinNext = point === "\u200d";
   }
   return result;
 }

@@ -18,7 +18,7 @@ describe("guess normalization and hints", () => {
   it("reveals only letter positions and preserves spaces and punctuation", () => {
     const word = "ice cream!";
     const positions = hintablePositions(word);
-    expect(positions.length).toBe(7);
+    expect(positions.length).toBe(8);
     expect(maskSecretWord(word, new Set())).toContain("＿");
     expect(maskSecretWord(word, new Set([0]))).toMatch(/^i /);
     expect(maskSecretWord(word, new Set(positions))).toContain("!");

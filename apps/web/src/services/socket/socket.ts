@@ -27,6 +27,7 @@ type SkribblySocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 const ROOM_SESSION_KEY = "skribbly-room-session";
 const ROOM_PLAYER_KEY = "skribbly-room-player";
 let socket: SkribblySocket | null = null;
+let chatHistoryLoadedForGame: string | null = null;
 
 function getServerUrl(): string {
   return import.meta.env.VITE_SERVER_URL || "http://localhost:3001";
@@ -94,6 +95,7 @@ export function connectSocket(): SkribblySocket {
   };
 
   const handleDisconnect = (reason: string) => {
+    chatHistoryLoadedForGame = null;
     useAppStore.getState().setConnectionStatus(
       reason === "io client disconnect" ? "disconnected" : "reconnecting",
     );
@@ -161,6 +163,13 @@ export function connectSocket(): SkribblySocket {
   });
   instance.on("game:snapshot", (snapshot) => {
     useGameStore.getState().setSnapshot(snapshot);
+    if (chatHistoryLoadedForGame !== snapshot.gameId && snapshot.phase !== "GAME_OVER") {
+      chatHistoryLoadedForGame = snapshot.gameId;
+      void instance.timeout(8_000).emitWithAck("game:chat:history:request", { gameId: snapshot.gameId })
+        .catch(() => {
+          chatHistoryLoadedForGame = null;
+        });
+    }
   });
   instance.on("game:round:started", (snapshot) => {
     useGameStore.getState().setSnapshot(snapshot);
@@ -256,6 +265,7 @@ export function disconnectSocket(): void {
   socket.io.off("reconnect_failed");
   socket.disconnect();
   socket = null;
+  chatHistoryLoadedForGame = null;
   useAppStore.getState().setConnectionStatus("disconnected");
 }
 

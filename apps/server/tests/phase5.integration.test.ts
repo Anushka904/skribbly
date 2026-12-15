@@ -197,7 +197,9 @@ describe("Phase 5 chat, guessing, hints and scoring over real Socket.IO clients"
       profile: profile("GuesserTwo"),
     });
     expect(joinedGuest.ok && joinedThird.ok).toBe(true);
-    if (!joinedGuest.ok || !joinedThird.ok) throw new Error("Players could not join.");
+    if (!joinedGuest.ok || !joinedGuest.playerId || !joinedThird.ok || !joinedThird.playerId) {
+      throw new Error("Players could not join.");
+    }
 
     for (const socket of [host, guest, third]) {
       const ready = await socket.timeout(3_000).emitWithAck("room:ready:set", { ready: true });
@@ -382,6 +384,12 @@ describe("Phase 5 chat, guessing, hints and scoring over real Socket.IO clients"
     });
     expect(drawingNext.ok).toBe(true);
     await privateNextWord;
+    const roundResultsChat = await guest.timeout(3_000).emitWithAck("game:chat:send", {
+      gameId,
+      stateVersion: drawingNext.ok ? drawingNext.snapshot.stateVersion : guestSnapshotNext.stateVersion,
+      message: "Great round, everyone!",
+    });
+    expect(roundResultsChat.ok && roundResultsChat.kind).toBe("chat");
     hints.length = 0;
     scheduler.advanceBy(600);
     expect(hints).toEqual([]);
