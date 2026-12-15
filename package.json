@@ -1,0 +1,26 @@
+{
+  "name": "skribbly",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "dev": "pnpm --filter @skribbly/contracts build && pnpm --parallel --filter @skribbly/web --filter @skribbly/server dev",
+    "dev:web": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/web dev",
+    "dev:server": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/server dev",
+    "build": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/server build && pnpm --filter @skribbly/web build",
+    "typecheck": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/contracts typecheck && pnpm --filter @skribbly/game-engine typecheck && pnpm --filter @skribbly/server typecheck && pnpm --filter @skribbly/web typecheck",
+    "lint": "eslint .",
+    "test": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/contracts test && pnpm --filter @skribbly/server test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.2",
+    "@types/node": "^22.19.3",
+    "eslint": "^9.39.2",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

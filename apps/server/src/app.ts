@@ -1,0 +1,51 @@
+import cors from "cors";
+import express, { type Express } from "express";
+import { createServer as createHttpServer } from "node:http";
+import { Server as SocketIOServer } from "socket.io";
+import type { ClientToServerEvents, ServerToClientEvents } from "@skribbly/contracts";
+import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
+import { registerSocketHandlers } from "./socket/handlers/index.js";
+
+export interface ApplicationOptions {
+  clientOrigin?: string;
+}
+
+export interface SkribblyApplication {
+  app: Express;
+  httpServer: ReturnType<typeof createHttpServer>;
+  io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
+}
+
+export function createExpressApp(clientOrigin: string): Express {
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(cors({ origin: clientOrigin, methods: ["GET", "POST"] }));
+  app.use(express.json({ limit: "32kb" }));
+
+  app.get("/health", (_request, response) => {
+    response.status(200).json({
+      status: "ok",
+      service: "skribbly-server",
+      timestamp: Date.now(),
+    });
+  });
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}
+
+export function createApplicationServer(
+  options: ApplicationOptions = {},
+): SkribblyApplication {
+  const clientOrigin = options.clientOrigin ?? "http://localhost:5173";
+  const app = createExpressApp(clientOrigin);
+  const httpServer = createHttpServer(app);
+  const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpServer, {
+    cors: { origin: clientOrigin, methods: ["GET", "POST"] },
+    transports: ["websocket", "polling"],
+  });
+
+  registerSocketHandlers(io);
+  return { app, httpServer, io };
+}
