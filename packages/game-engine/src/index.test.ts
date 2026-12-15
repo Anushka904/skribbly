@@ -162,14 +162,27 @@ describe("authoritative game engine", () => {
     const publicSnapshot = toPublicGameSnapshot(selected.state, selected.secretWord);
     expect(publicSnapshot).not.toHaveProperty("secretWord");
     expect(publicSnapshot).not.toHaveProperty("wordChoices");
-    expect(publicSnapshot.revealedWord).toBeNull();
+    expect(publicSnapshot).not.toHaveProperty("revealedWord");
+    expect(JSON.stringify(publicSnapshot)).not.toContain("apple");
     expect(publicSnapshot.maskedWord).toBe("＿ ＿ ＿ ＿ ＿");
   });
 
-  it("reveals the word only during round results", () => {
+  it("never places the selected word in public snapshots, including round results and game over", () => {
     const selected = chooseSecretWord(selectingGame(), "player-a", "apple", 2_000);
     const results = finishDrawing(selected, 32_000);
-    expect(toPublicGameSnapshot(results.state, results.secretWord).revealedWord).toBe("apple");
+    const resultsSnapshot = toPublicGameSnapshot(results.state, results.secretWord);
+    expect(resultsSnapshot).not.toHaveProperty("revealedWord");
+    expect(JSON.stringify(resultsSnapshot)).not.toContain("apple");
+
+    const finalState = {
+      ...results.state,
+      phase: "GAME_OVER" as const,
+      phaseEndsAt: null,
+      drawerPlayerId: null,
+    };
+    const finalSnapshot = toPublicGameSnapshot(finalState, results.secretWord);
+    expect(finalSnapshot).not.toHaveProperty("revealedWord");
+    expect(JSON.stringify(finalSnapshot)).not.toContain("apple");
   });
 
   it("uses unique candidates and supports custom-only word lists", () => {

@@ -45,9 +45,24 @@ test("three independent browsers complete two full rounds with private drawer wo
       await expect(page.getByTestId("player-list")).toContainText("GameInvitee");
     }
 
+    const customWordBank = ["amber comet", "marble teapot", "sleepy kiwi"];
+    const hostWordList = host.locator(".custom-word-list");
+    for (const word of customWordBank) {
+      await host.getByLabel("Add a custom word").fill(word);
+      await host.getByRole("button", { name: "Add word" }).click();
+      await expect(hostWordList).toContainText(word);
+    }
+    await host.getByLabel("Use only my custom words").check();
+
     await host.getByTestId("rounds-select").selectOption("2");
     await expect(guest.getByTestId("rounds-select")).toHaveValue("2");
     await expect(invitee.getByTestId("rounds-select")).toHaveValue("2");
+    for (const page of [guest, invitee]) {
+      await expect(page.locator("body")).toContainText("The custom word list is private to the host.");
+      for (const word of customWordBank) {
+        await expect(page.locator("body")).not.toContainText(word);
+      }
+    }
 
     for (const page of pages) {
       await page.getByRole("button", { name: "I'm ready!" }).click();
@@ -97,6 +112,9 @@ test("three independent browsers complete two full rounds with private drawer wo
       for (const page of guessingPages) {
         await expect(page.getByTestId("word-options")).toHaveCount(0);
         await expect(page.getByTestId("private-word")).toHaveCount(0);
+        for (const candidate of customWordBank) {
+          await expect(page.locator("body")).not.toContainText(candidate);
+        }
       }
 
       await optionButtons.first().click();
@@ -117,7 +135,11 @@ test("three independent browsers complete two full rounds with private drawer wo
         await expect(page.getByTestId("game-stage")).toHaveAttribute("data-phase", "ROUND_RESULTS", {
           timeout: 15_000,
         });
-        await expect(page.getByTestId("revealed-word")).toHaveText(secretWord ?? "");
+        await expect(page.getByTestId("revealed-word")).toHaveCount(0);
+        await expect(page.locator("body")).not.toContainText(secretWord ?? "");
+        for (const candidate of customWordBank) {
+          await expect(page.locator("body")).not.toContainText(candidate);
+        }
       }
     }
 
@@ -129,6 +151,10 @@ test("three independent browsers complete two full rounds with private drawer wo
       await expect(page.getByTestId("game-final-roster")).toContainText("GameGuest");
       await expect(page.getByTestId("game-final-roster")).toContainText("GameInvitee");
       await expect(page.getByRole("button", { name: "Back to home" })).toBeVisible();
+      await expect(page.getByTestId("revealed-word")).toHaveCount(0);
+      for (const candidate of customWordBank) {
+        await expect(page.locator("body")).not.toContainText(candidate);
+      }
       await expect(page.getByTestId("drawing-canvas")).toHaveCount(0);
       await expect(page.getByTestId("guess-input")).toHaveCount(0);
     }

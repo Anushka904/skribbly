@@ -99,6 +99,15 @@ describe("three-client room synchronization", () => {
     }
     hostSessionToken = created.sessionToken;
     hostPlayerId = created.playerId;
+    const customWords = ["amber comet", "marble teapot", "sleepy kiwi"];
+    const initialWordSettings = await host.timeout(5_000).emitWithAck("room:settings:update", {
+      settings: { customWords, customOnly: true, wordChoices: 3 },
+    });
+    expect(initialWordSettings.ok).toBe(true);
+    if (initialWordSettings.ok) {
+      expect(initialWordSettings.room?.settings.customWords).toEqual(customWords);
+    }
+
     const roomCode = created.room.roomCode;
     expect(roomCode).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
     expect(created.room.players).toHaveLength(1);
@@ -117,7 +126,10 @@ describe("three-client room synchronization", () => {
       throw new Error("The second player could not join the room.");
     }
     guestPlayerId = guestJoined.playerId;
+    expect(guestJoined.room.settings.customWords).toEqual([]);
+    expect(application.roomManager.getRoomSnapshotBySocket(host.id)?.settings.customWords).toEqual(customWords);
     const hostSnapshotTwo = await hostAfterGuest;
+    expect(hostSnapshotTwo.settings.customWords).toEqual(customWords);
     expect(hostSnapshotTwo.playerCount).toBe(2);
 
     const guestAfterThird = waitForSnapshot(
@@ -131,6 +143,7 @@ describe("three-client room synchronization", () => {
     expect(thirdJoined.ok).toBe(true);
     const guestSnapshotThree = await guestAfterThird;
     expect(guestSnapshotThree.playerCount).toBe(3);
+    expect(guestSnapshotThree.settings.customWords).toEqual([]);
     expect(guestSnapshotThree.players.map((player) => player.nickname)).toEqual([
       "DoodleHost",
       "DoodleGuest",
@@ -143,19 +156,25 @@ describe("three-client room synchronization", () => {
     );
     const readyResult = await guest.timeout(5_000).emitWithAck("room:ready:set", { ready: true });
     expect(readyResult.ok).toBe(true);
+    if (readyResult.ok) expect(readyResult.room?.settings.customWords).toEqual([]);
     const readySnapshot = await hostAfterReady;
     expect(readySnapshot.players.find((player) => player.playerId === guestPlayerId)?.ready).toBe(true);
 
+    const thirdSettingsEvents: string[][] = [];
+    thirdPlayer.on("room:settings:updated", (settings) => thirdSettingsEvents.push(settings.customWords));
     const thirdAfterSettings = waitForSnapshot(
       thirdPlayer,
       (snapshot) => snapshot.settings.rounds === 5,
     );
     const settingsResult = await host.timeout(5_000).emitWithAck("room:settings:update", {
-      settings: { rounds: 5, drawingTime: 90 },
+      settings: { rounds: 5, drawingTime: 90, customWords },
     });
     expect(settingsResult.ok).toBe(true);
+    if (settingsResult.ok) expect(settingsResult.room?.settings.customWords).toEqual(customWords);
     const settingsSnapshot = await thirdAfterSettings;
     expect(settingsSnapshot.settings.drawingTime).toBe(90);
+    expect(settingsSnapshot.settings.customWords).toEqual([]);
+    expect(thirdSettingsEvents.at(-1)).toEqual([]);
 
     const unauthorized = await guest.timeout(5_000).emitWithAck("room:settings:update", {
       settings: { rounds: 7 },
@@ -173,6 +192,7 @@ describe("three-client room synchronization", () => {
     const hostAfterLeave = waitForSnapshot(host, (snapshot) => snapshot.playerCount === 2);
     const leaveResult = await thirdPlayer.timeout(5_000).emitWithAck("room:leave");
     expect(leaveResult.ok).toBe(true);
+    if (leaveResult.ok) expect(leaveResult.room?.settings.customWords).toEqual([]);
     await hostAfterLeave;
 
     const finalSnapshot = application.roomManager.getRoomSnapshotBySocket(host.id);
@@ -204,6 +224,10 @@ describe("three-client room synchronization", () => {
     const beforeDisconnect = application.roomManager.getRoomSnapshotBySocket(host.id);
     expect(beforeDisconnect?.ownerPlayerId).toBe(hostPlayerId);
 
+    const guestAfterPromotion = waitForSnapshot(
+      guest,
+      (snapshot) => snapshot.ownerPlayerId === guestPlayerId,
+    );
     const hostChanged = new Promise<{ ownerPlayerId: string }>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("Host transfer event was not received.")), 3_000);
       guest.once("room:host:changed", (payload) => {
@@ -216,6 +240,8 @@ describe("three-client room synchronization", () => {
 
     const transferred = await hostChanged;
     expect(transferred.ownerPlayerId).toBe(guestPlayerId);
+    const promotedSnapshot = await guestAfterPromotion;
+    expect(promotedSnapshot.settings.customWords).toEqual(["amber comet", "marble teapot", "sleepy kiwi"]);
 
     const restored = createClient(url, {
       auth: { sessionToken: hostSessionToken },
@@ -241,6 +267,7 @@ describe("three-client room synchronization", () => {
     expect(hostPlayer?.nickname).toBe("DoodleHost");
     expect(hostPlayer?.connectionStatus).toBe("connected");
     expect(snapshot.playerCount).toBe(2);
+    expect(snapshot.settings.customWords).toEqual([]);
     expect(application.roomManager.getRoomSnapshotBySocket(restored.id)?.ownerPlayerId).toBe(guestPlayerId);
 
     host = restored;

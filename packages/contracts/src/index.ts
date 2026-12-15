@@ -48,7 +48,7 @@ export const guestProfileSchema = z.object({
 
 export type GuestProfile = z.infer<typeof guestProfileSchema>;
 
-export const roomSettingsSchema = z.object({
+const roomSettingsFieldsSchema = z.object({
   maximumPlayers: z.number().int().min(2).max(12),
   rounds: z.number().int().min(2).max(10),
   drawingTime: z.number().int().min(30).max(180),
@@ -58,7 +58,11 @@ export const roomSettingsSchema = z.object({
   gameMode: gameModeSchema,
   customWords: z.array(z.string().trim().min(1).max(40)).max(50),
   customOnly: z.boolean(),
-}).strict().superRefine((settings, context) => {
+}).strict();
+
+export const roomSettingsViewSchema = roomSettingsFieldsSchema;
+
+export const roomSettingsSchema = roomSettingsFieldsSchema.superRefine((settings, context) => {
   if (settings.customOnly && settings.customWords.length < settings.wordChoices) {
     context.addIssue({
       code: "custom",
@@ -79,15 +83,15 @@ export const roomSettingsSchema = z.object({
 
 export type RoomSettings = z.infer<typeof roomSettingsSchema>;
 export const roomSettingsPatchSchema = z.object({
-  maximumPlayers: roomSettingsSchema.shape.maximumPlayers.optional(),
-  rounds: roomSettingsSchema.shape.rounds.optional(),
-  drawingTime: roomSettingsSchema.shape.drawingTime.optional(),
-  language: roomSettingsSchema.shape.language.optional(),
-  wordChoices: roomSettingsSchema.shape.wordChoices.optional(),
-  hints: roomSettingsSchema.shape.hints.optional(),
-  gameMode: roomSettingsSchema.shape.gameMode.optional(),
-  customWords: roomSettingsSchema.shape.customWords.optional(),
-  customOnly: roomSettingsSchema.shape.customOnly.optional(),
+  maximumPlayers: roomSettingsFieldsSchema.shape.maximumPlayers.optional(),
+  rounds: roomSettingsFieldsSchema.shape.rounds.optional(),
+  drawingTime: roomSettingsFieldsSchema.shape.drawingTime.optional(),
+  language: roomSettingsFieldsSchema.shape.language.optional(),
+  wordChoices: roomSettingsFieldsSchema.shape.wordChoices.optional(),
+  hints: roomSettingsFieldsSchema.shape.hints.optional(),
+  gameMode: roomSettingsFieldsSchema.shape.gameMode.optional(),
+  customWords: roomSettingsFieldsSchema.shape.customWords.optional(),
+  customOnly: roomSettingsFieldsSchema.shape.customOnly.optional(),
 }).strict();
 
 export type RoomSettingsPatch = z.infer<typeof roomSettingsPatchSchema>;
@@ -122,7 +126,7 @@ export const roomSnapshotSchema = z.object({
   createdAt: z.number().int().nonnegative(),
   status: z.literal("waiting"),
   ownerPlayerId: z.string().uuid(),
-  settings: roomSettingsSchema,
+  settings: roomSettingsViewSchema,
   players: z.array(roomPlayerSchema),
   playerCount: z.number().int().nonnegative(),
 }).strict();
@@ -276,7 +280,6 @@ export const gameSnapshotSchema = z.object({
   wordLength: z.number().int().positive().nullable(),
   maskedWord: z.string().nullable(),
   turnMode: turnModePolicySchema.nullable(),
-  revealedWord: z.string().nullable(),
 }).strict();
 
 export type GamePhase = z.infer<typeof gamePhaseSchema>;

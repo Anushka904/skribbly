@@ -3,6 +3,7 @@ import type {
   ClientToServerEvents,
   ErrorPayload,
   GameActionAcknowledgement,
+  RoomActionResult,
   RoomErrorCode,
   RoomSnapshot,
   ServerToClientEvents,
@@ -49,8 +50,52 @@ function clearPlayerTimers(
   playerTimers.delete(playerId);
 }
 
-function emitRoomSnapshot(io: SkribblyServer, roomId: string, snapshot: RoomSnapshot): void {
-  io.to(socketRoom(roomId)).emit("room:snapshot", snapshot);
+function roomSnapshotForPlayer(snapshot: RoomSnapshot, playerId: string): RoomSnapshot {
+  if (snapshot.ownerPlayerId === playerId) return snapshot;
+  return {
+    ...snapshot,
+    settings: {
+      ...snapshot.settings,
+      customWords: [],
+    },
+  };
+}
+
+function roomResultForPlayer(result: RoomActionResult, playerId: string | null): RoomActionResult {
+  if (!result.ok || !result.room || !playerId) return result;
+  return {
+    ...result,
+    room: roomSnapshotForPlayer(result.room, playerId),
+  };
+}
+
+function emitRoomSnapshot(
+  io: SkribblyServer,
+  rooms: RoomManager,
+  roomId: string,
+  snapshot: RoomSnapshot,
+): void {
+  for (const player of snapshot.players) {
+    const socketId = rooms.getSocketIdForPlayer(roomId, player.playerId);
+    if (!socketId) continue;
+    io.to(socketId).emit("room:snapshot", roomSnapshotForPlayer(snapshot, player.playerId));
+  }
+}
+
+function emitRoomSettingsUpdated(
+  io: SkribblyServer,
+  rooms: RoomManager,
+  roomId: string,
+  snapshot: RoomSnapshot,
+): void {
+  for (const player of snapshot.players) {
+    const socketId = rooms.getSocketIdForPlayer(roomId, player.playerId);
+    if (!socketId) continue;
+    io.to(socketId).emit(
+      "room:settings:updated",
+      roomSnapshotForPlayer(snapshot, player.playerId).settings,
+    );
+  }
 }
 
 export interface RoomSocketRuntime {
@@ -104,8 +149,8 @@ export function registerSocketHandlers(
         }
 
         void socket.join(socketRoom(resumed.roomId));
-        socket.emit("room:snapshot", resumed.room);
-        emitRoomSnapshot(io, resumed.roomId, resumed.room);
+        socket.emit("room:snapshot", roomSnapshotForPlayer(resumed.room, resumed.playerId));
+        emitRoomSnapshot(io, rooms, resumed.roomId, resumed.room);
         io.to(socketRoom(resumed.roomId)).emit("presence:update", {
           playerId: resumed.playerId,
           status: "connected",
@@ -131,8 +176,8 @@ export function registerSocketHandlers(
       socket.data.playerId = result.playerId;
       socket.data.roomId = result.room.roomId;
       await socket.join(socketRoom(result.room.roomId));
-      socket.emit("room:snapshot", result.room);
-      acknowledgement(result);
+      socket.emit("room:snapshot", roomSnapshotForPlayer(result.room, result.playerId));
+      acknowledgement(roomResultForPlayer(result, result.playerId));
     });
 
     socket.on("room:join", async (payload, acknowledgement) => {
@@ -152,12 +197,12 @@ export function registerSocketHandlers(
       socket.data.playerId = result.playerId;
       socket.data.roomId = result.room.roomId;
       await socket.join(socketRoom(result.room.roomId));
-      emitRoomSnapshot(io, result.room.roomId, result.room);
+      emitRoomSnapshot(io, rooms, result.room.roomId, result.room);
       socket.to(socketRoom(result.room.roomId)).emit("room:player:joined", {
         playerId: result.playerId,
         nickname: parsed.data.profile.nickname,
       });
-      acknowledgement(result);
+      acknowledgement(roomResultForPlayer(result, result.playerId));
     });
 
     socket.on("room:ready:set", (payload, acknowledgement) => {
@@ -170,13 +215,13 @@ export function registerSocketHandlers(
 
       const result = rooms.setReady(socket.id, parsed.data.ready);
       if (result.ok && result.room) {
-        emitRoomSnapshot(io, result.room.roomId, result.room);
+        emitRoomSnapshot(io, rooms, result.room.roomId, result.room);
         io.to(socketRoom(result.room.roomId)).emit("room:player:ready", {
           playerId: rooms.getPlayerIdBySocket(socket.id) ?? "",
           ready: parsed.data.ready,
         });
       }
-      acknowledgement(result);
+      acknowledgement(roomResultForPlayer(result, rooms.getPlayerIdBySocket(socket.id)));
     });
 
     socket.on("room:settings:update", (payload, acknowledgement) => {
@@ -189,8 +234,8 @@ export function registerSocketHandlers(
 
       const result = rooms.updateSettings(socket.id, parsed.data.settings);
       if (result.ok && result.room) {
-        emitRoomSnapshot(io, result.room.roomId, result.room);
-        io.to(socketRoom(result.room.roomId)).emit("room:settings:updated", result.room.settings);
+        emitRoomSnapshot(io, rooms, result.room.roomId, result.room);
+        emitRoomSettingsUpdated(io, rooms, result.room.roomId, result.room);
       }
       acknowledgement(result);
     });
@@ -210,7 +255,7 @@ export function registerSocketHandlers(
 
         if (roomId && playerId) games.onPlayerRemoved(roomId, playerId);
         if (result.room && roomId) {
-          emitRoomSnapshot(io, roomId, result.room);
+          emitRoomSnapshot(io, rooms, roomId, result.room);
           if (player) {
             io.to(socketRoom(roomId)).emit("room:player:left", {
               playerId: player.playerId,
@@ -224,7 +269,7 @@ export function registerSocketHandlers(
           }
         }
       }
-      acknowledgement(result);
+      acknowledgement(roomResultForPlayer(result, playerId));
     });
 
     socket.on("room:player:kick", async (payload, acknowledgement) => {
@@ -260,7 +305,7 @@ export function registerSocketHandlers(
       }
 
       games.onPlayerRemoved(kicked.room.roomId, kicked.targetPlayerId);
-      emitRoomSnapshot(io, kicked.room.roomId, kicked.room);
+      emitRoomSnapshot(io, rooms, kicked.room.roomId, kicked.room);
       io.to(socketRoom(kicked.room.roomId)).emit("room:player:left", {
         playerId: kicked.targetPlayerId,
         nickname: kicked.targetNickname,
@@ -328,7 +373,7 @@ export function registerSocketHandlers(
       delete socket.data.roomId;
 
       games.onPlayerDisconnected(disconnected.roomId, disconnected.playerId);
-      emitRoomSnapshot(io, disconnected.roomId, disconnected.room);
+      emitRoomSnapshot(io, rooms, disconnected.roomId, disconnected.room);
       io.to(socketRoom(disconnected.roomId)).emit("presence:update", {
         playerId: disconnected.playerId,
         status: "disconnected",
@@ -356,7 +401,7 @@ export function registerSocketHandlers(
         }
 
         if (removed.room) {
-          emitRoomSnapshot(io, removed.roomId, removed.room);
+          emitRoomSnapshot(io, rooms, removed.roomId, removed.room);
           io.to(socketRoom(removed.roomId)).emit("room:player:left", {
             playerId: removed.playerId,
             nickname: removed.nickname,
@@ -382,7 +427,7 @@ export function registerSocketHandlers(
           );
           if (!snapshot) return;
 
-          emitRoomSnapshot(io, disconnected.roomId, snapshot);
+          emitRoomSnapshot(io, rooms, disconnected.roomId, snapshot);
           io.to(socketRoom(disconnected.roomId)).emit("room:host:changed", {
             ownerPlayerId: snapshot.ownerPlayerId,
           });

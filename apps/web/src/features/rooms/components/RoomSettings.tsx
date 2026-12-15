@@ -160,26 +160,26 @@ export function RoomSettingsPanel({ settings, isHost, onUpdate }: RoomSettingsPr
             <span className="room-setting__label">Custom words</span>
             <p>Add words your group wants to draw. Up to 50 words.</p>
           </div>
-          <span className="custom-word-count">{settings.customWords.length}/50</span>
+          <span className="custom-word-count">{isHost ? settings.customWords.length + "/50" : "PRIVATE"}</span>
         </div>
-        {settings.customWords.length > 0 ? (
+        {!isHost ? (
+          <p className="custom-words-empty">The custom word list is private to the host.</p>
+        ) : settings.customWords.length > 0 ? (
           <div className="custom-word-list">
             {settings.customWords.map((word, index) => (
               <span className="custom-word-chip" key={word + "-" + index}>
                 {word}
-                {isHost ? (
-                  <button
-                    aria-label={"Remove " + word}
-                    onClick={() => {
-                      const nextWords = settings.customWords.filter((_, wordIndex) => wordIndex !== index);
-                      onUpdate({
-                        customWords: nextWords,
-                        ...(settings.customOnly && nextWords.length === 0 ? { customOnly: false } : {}),
-                      });
-                    }}
-                    type="button"
-                  >×</button>
-                ) : null}
+                <button
+                  aria-label={"Remove " + word}
+                  onClick={() => {
+                    const nextWords = settings.customWords.filter((_, wordIndex) => wordIndex !== index);
+                    onUpdate({
+                      customWords: nextWords,
+                      ...(settings.customOnly && nextWords.length === 0 ? { customOnly: false } : {}),
+                    });
+                  }}
+                  type="button"
+                >×</button>
               </span>
             ))}
           </div>

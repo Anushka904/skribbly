@@ -11,7 +11,7 @@ The dependency direction is apps -> packages. Shared packages do not import appl
 
 ## Room ownership
 
-RoomManager remains the in-memory source of truth for room membership, connected status, host permissions, settings and session-token references. It exposes room snapshots and server-derived player/socket relationships to the game service. A room becomes game-active once the host starts; joining and settings edits are blocked thereafter.
+RoomManager remains the in-memory source of truth for room membership, connected status, host permissions, settings and session-token references. It exposes full internal snapshots and server-derived player/socket relationships to the game service. Room snapshots, room action acknowledgements and settings-update events are personalized at the socket boundary: the current host receives the custom-word list, while other members receive an empty customWords array. A room becomes game-active once the host starts; joining and settings edits are blocked thereafter.
 
 ## Game ownership
 
@@ -35,7 +35,7 @@ Defaults are 15 seconds for word selection, the room's configured drawing time, 
 
 ## Word privacy
 
-The internal session stores wordChoices and secretWord. Public snapshots never serialize either. During WORD_SELECTION only the assigned drawer receives game:word:options; during DRAWING only that drawer receives game:word:private. Generic game:snapshot, game:phase, game:turn, round events and action acknowledgements contain no candidate list or selected word. The word is revealed publicly only in ROUND_RESULTS and GAME_OVER.
+The internal session stores wordChoices and secretWord. Public snapshots never serialize either. During WORD_SELECTION only the assigned drawer receives game:word:options; during DRAWING only that drawer receives game:word:private. Generic game:snapshot, game:phase, game:turn, round events and action acknowledgements contain no candidate list or selected word. The selected word is not revealed through public snapshots or generic room events in Phase 3, including ROUND_RESULTS and GAME_OVER. A later phase must explicitly define a safe reveal policy.
 
 ## Player lifecycle
 

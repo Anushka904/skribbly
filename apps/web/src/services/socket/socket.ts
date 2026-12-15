@@ -165,9 +165,7 @@ export function connectSocket(): SkribblySocket {
   });
   instance.on("game:round:ended", (snapshot) => {
     useGameStore.getState().setSnapshot(snapshot);
-    useGameStore.getState().setNotice(
-      snapshot.revealedWord ? "The word was " + snapshot.revealedWord + "." : "The drawer's turn was skipped.",
-    );
+    useGameStore.getState().setNotice("The turn has ended. Get ready for the next drawer.");
   });
   instance.on("game:finished", (snapshot) => {
     useGameStore.getState().setSnapshot(snapshot);

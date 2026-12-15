@@ -4,6 +4,7 @@ import type {
   ClientToServerEvents,
   GameSnapshot,
   GameWordOptionsEvent,
+  RoomSnapshot,
   ServerToClientEvents,
 } from "@skribbly/contracts";
 import {
@@ -193,16 +194,47 @@ describe("authoritative game lifecycle over three real Socket.IO clients", () =>
       const ready = await socket.timeout(3_000).emitWithAck("room:ready:set", { ready: true });
       expect(ready.ok).toBe(true);
     }
+    const customWords = ["amber comet", "marble teapot", "sleepy kiwi"];
+    const privateListSnapshotPromise = new Promise<RoomSnapshot>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Guest did not receive a personalized room snapshot.")), 3_000);
+      const listener = (snapshot: RoomSnapshot) => {
+        if (snapshot.settings.rounds !== 2) return;
+        clearTimeout(timeout);
+        guest.off("room:snapshot", listener);
+        resolve(snapshot);
+      };
+      guest.on("room:snapshot", listener);
+    });
     const settings = await host.timeout(3_000).emitWithAck("room:settings:update", {
-      settings: { rounds: 2 },
+      settings: {
+        rounds: 2,
+        wordChoices: 3,
+        customWords,
+        customOnly: true,
+      },
     });
     expect(settings.ok).toBe(true);
+    if (settings.ok) expect(settings.room?.settings.customWords).toEqual(customWords);
+    const privateListSnapshot = await privateListSnapshotPromise;
+    expect(privateListSnapshot.settings.customWords).toEqual([]);
 
     const hostOptionsPromise = waitForWordOptions(host);
     const guestOptionEvents: GameWordOptionsEvent[] = [];
     const guestPrivateWords: string[] = [];
     const thirdOptionEvents: GameWordOptionsEvent[] = [];
     const thirdPrivateWords: string[] = [];
+    const publicGamePayloads: unknown[] = [];
+    const allAssignedCandidates: string[] = [];
+    for (const client of [host, guest, third]) {
+      client.on("game:snapshot", (payload) => publicGamePayloads.push(payload));
+      client.on("game:phase", (payload) => publicGamePayloads.push(payload));
+      client.on("game:turn", (payload) => publicGamePayloads.push(payload));
+      client.on("game:round:started", (payload) => publicGamePayloads.push(payload));
+      client.on("game:round:ended", (payload) => publicGamePayloads.push(payload));
+      client.on("game:finished", (payload) => publicGamePayloads.push(payload));
+      client.on("game:timer:update", (payload) => publicGamePayloads.push(payload));
+      client.on("game:word:options", (payload) => allAssignedCandidates.push(...payload.choices));
+    }
     guest.on("game:word:options", (payload) => guestOptionEvents.push(payload));
     guest.on("game:word:private", (payload) => guestPrivateWords.push(payload.word));
     third.on("game:word:options", (payload) => thirdOptionEvents.push(payload));
@@ -214,6 +246,7 @@ describe("authoritative game lifecycle over three real Socket.IO clients", () =>
     const started = await host.timeout(3_000).emitWithAck("game:start");
     expect(started.ok).toBe(true);
     if (!started.ok) throw new Error(started.error.message);
+    publicGamePayloads.push(started.snapshot);
 
     const [hostSnapshot, guestSnapshot, thirdSnapshot, options] = await Promise.all([
       hostInitial,
@@ -260,6 +293,7 @@ describe("authoritative game lifecycle over three real Socket.IO clients", () =>
     });
     expect(selected.ok).toBe(true);
     if (!selected.ok) throw new Error(selected.error.message);
+    publicGamePayloads.push(selected.snapshot);
 
     const [guestDrawing, thirdDrawing, privateWord] = await Promise.all([
       drawingOnGuests[0],
@@ -268,8 +302,9 @@ describe("authoritative game lifecycle over three real Socket.IO clients", () =>
     ]);
     expect(privateWord).toBe(selectedWord);
     expect(guestDrawing.maskedWord).toContain("＿");
-    expect(guestDrawing.revealedWord).toBeNull();
+    expect(guestDrawing).not.toHaveProperty("revealedWord");
     expect(thirdDrawing.maskedWord).toContain("＿");
+    expect(thirdDrawing).not.toHaveProperty("revealedWord");
     expect(guestPrivateWords).toEqual([]);
     expect(thirdPrivateWords).toEqual([]);
 
@@ -287,8 +322,10 @@ describe("authoritative game lifecycle over three real Socket.IO clients", () =>
     ];
     scheduler.advanceBy(100);
     const [guestResults, thirdResults] = await Promise.all(resultsOnGuests);
-    expect(guestResults.revealedWord).toBe(selectedWord);
-    expect(thirdResults.revealedWord).toBe(selectedWord);
+    expect(guestResults).not.toHaveProperty("revealedWord");
+    expect(thirdResults).not.toHaveProperty("revealedWord");
+    expect(JSON.stringify(guestResults)).not.toContain(selectedWord);
+    expect(JSON.stringify(thirdResults)).not.toContain(selectedWord);
 
     const guestNextOptions = waitForWordOptions(guest);
     const secondTurnOnHost = waitForGameSnapshot(host, (snapshot) => (
@@ -306,6 +343,7 @@ describe("authoritative game lifecycle over three real Socket.IO clients", () =>
     });
     expect(stateRequest.ok).toBe(true);
     if (stateRequest.ok) {
+      publicGamePayloads.push(stateRequest.snapshot);
       expect(stateRequest.snapshot).not.toHaveProperty("secretWord");
       expect(stateRequest.snapshot).not.toHaveProperty("wordChoices");
     }
@@ -339,6 +377,14 @@ describe("authoritative game lifecycle over three real Socket.IO clients", () =>
     expect(final?.roundNumber).toBe(2);
     expect(final?.totalRounds).toBe(2);
     expect(final?.scores[hostId]).toBe(0);
+    expect(final).not.toHaveProperty("revealedWord");
+    if (final) publicGamePayloads.push(final);
+    const allPublicPayloads = JSON.stringify(publicGamePayloads).toLocaleLowerCase();
+    expect(allAssignedCandidates.length).toBeGreaterThan(0);
+    for (const candidate of allAssignedCandidates) {
+      expect(allPublicPayloads).not.toContain(candidate.toLocaleLowerCase());
+    }
+    expect(allPublicPayloads).not.toContain(selectedWord.toLocaleLowerCase());
     expect(guestOptionEvents.length).toBeGreaterThan(0);
     expect(thirdOptionEvents.length).toBeGreaterThan(0);
     expect(guestPrivateWords.length).toBeGreaterThan(0);

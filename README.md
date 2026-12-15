@@ -129,9 +129,9 @@ The game page in Phase 3 is a functional lifecycle shell. Drawing, chat, guessin
 
 The authoritative engine lives in packages/game-engine and has no transport or browser dependencies. The server's GameSessionManager coordinates it with the existing RoomManager and Socket.IO delivery.
 
-Public GameSnapshot payloads contain phase, round/turn, drawer ID, player order, zero-initialized scores, state version, deadlines and a masked word length where appropriate. They never contain the selected secret word or unselected candidates.
+Public GameSnapshot payloads contain phase, round/turn, drawer ID, player order, zero-initialized scores, state version, deadlines and a masked word length where appropriate. They never contain the selected secret word or unselected candidates. Room snapshots and settings-update events are personalized: only the current host receives customWords; guests receive an empty customWords array.
 
-Only the current drawer's socket receives game:word:options during WORD_SELECTION and game:word:private during DRAWING. The game action acknowledgement and game:snapshot are public-only. The correct word is revealed in ROUND_RESULTS and GAME_OVER.
+Only the current drawer's socket receives game:word:options during WORD_SELECTION and game:word:private during DRAWING. The game action acknowledgement, game:snapshot, phase/turn events, round events and final event remain public-only and secret-free. Phase 3 keeps the selected word private through ROUND_RESULTS and GAME_OVER; reveal behavior can be deliberately added in a later phase.
 
 The phase machine is WAITING -> WORD_SELECTION -> DRAWING -> ROUND_RESULTS -> WORD_SELECTION, ending at GAME_OVER. Turn numbers are one-based positions in the current round order. The first drawer rotates by one position each new round. COMBINATION alternates Normal and Hidden policy by turn: odd turns Normal, even turns Hidden. Actual hint revelation remains a later phase.
 

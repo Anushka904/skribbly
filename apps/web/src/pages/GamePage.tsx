@@ -126,7 +126,7 @@ export default function GamePage() {
             <p>
               {isDrawer
                 ? "Choose one of the words below. The others won't see your choice."
-                : "Hang tight. Your word stays a mystery until the round is over."}
+                : "Hang tight. The selected word stays private to the drawer."}
             </p>
             {canChoose ? (
               <div className="game-word-options" data-testid="word-options">

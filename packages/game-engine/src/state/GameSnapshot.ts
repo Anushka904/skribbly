@@ -18,15 +18,14 @@ export interface GameSnapshot {
   wordLength: number | null;
   maskedWord: string | null;
   turnMode: TurnModePolicy | null;
-  revealedWord: string | null;
 }
 
 export function toPublicGameSnapshot(
   state: GameState,
   secretWord: string | null,
 ): GameSnapshot {
-  const mayReveal = state.phase === "ROUND_RESULTS" || state.phase === "GAME_OVER";
-  const wordLength = secretWord?.length ?? null;
+  const isDrawing = state.phase === "DRAWING";
+  const wordLength = isDrawing ? secretWord?.length ?? null : null;
 
   return {
     gameId: state.gameId,
@@ -43,8 +42,7 @@ export function toPublicGameSnapshot(
     scores: { ...state.scores },
     guessedPlayerIds: [...state.guessedPlayerIds],
     wordLength,
-    maskedWord: secretWord && !mayReveal ? Array.from(secretWord).map(() => "＿").join(" ") : null,
+    maskedWord: secretWord && isDrawing ? Array.from(secretWord).map(() => "＿").join(" ") : null,
     turnMode: state.turnMode,
-    revealedWord: mayReveal ? secretWord : null,
   };
 }
