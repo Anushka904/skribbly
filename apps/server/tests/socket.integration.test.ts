@@ -15,7 +15,10 @@ describe("HTTP and Socket.IO foundation", () => {
   let serverUrl: string;
 
   beforeAll(async () => {
-    application = createApplicationServer({ clientOrigin: "http://localhost:5173" });
+    application = createApplicationServer({
+      clientOrigin: "http://localhost:5173",
+      allowDevelopmentLanOrigins: true,
+    });
     await new Promise<void>((resolve, reject) => {
       application.httpServer.once("error", reject);
       application.httpServer.listen(0, "127.0.0.1", resolve);
@@ -52,6 +55,16 @@ describe("HTTP and Socket.IO foundation", () => {
     expect(body.status).toBe("ok");
     expect(body.service).toBe("skribbly-server");
     expect(body.timestamp).toEqual(expect.any(Number));
+  });
+
+  it("allows a private-LAN Vite origin in development", async () => {
+    const origin = "http://10.252.161.219:5173";
+    const response = await fetch(serverUrl + "/health", {
+      headers: { Origin: origin },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe(origin);
   });
 
   it("accepts a typed ping and returns a matching pong", async () => {
