@@ -5,6 +5,7 @@ import { batchPoints, DrawingQueue } from "./drawingQueue";
 import { drawStroke, renderStrokes, resizeHiDpiCanvas, replayDrawingOperations } from "./canvasRenderer";
 import { useDrawingStore } from "../store/drawingStore";
 import { canPlayerDraw } from "./drawingPermission";
+import { resolveSocketServerUrl } from "../../../services/socket/resolveSocketServerUrl";
 
 const gameId = "11111111-1111-4111-8111-111111111111";
 const strokeId = "22222222-2222-4222-8222-222222222222";
@@ -54,11 +55,37 @@ describe("drawing permission", () => {
     expect(canPlayerDraw(true, "DRAWING", null)).toBe(true);
   });
 
-  it("does not let guessers, non-drawing phases, or an expired turn draw", () => {
+  it("keeps drawing enabled through local clock drift while the server phase remains DRAWING", () => {
     expect(canPlayerDraw(false, "DRAWING", 45)).toBe(false);
     expect(canPlayerDraw(true, "WORD_SELECTION", 45)).toBe(false);
     expect(canPlayerDraw(true, "ROUND_RESULTS", 45)).toBe(false);
-    expect(canPlayerDraw(true, "DRAWING", 0)).toBe(false);
+    expect(canPlayerDraw(true, "DRAWING", 0)).toBe(true);
+  });
+});
+
+describe("socket server address resolution", () => {
+  it("uses the page host for a loopback server URL opened from a private LAN IP", () => {
+    expect(resolveSocketServerUrl(
+      "http://localhost:3001",
+      "10.252.161.219",
+      "http://10.252.161.219:5173",
+    )).toBe("http://10.252.161.219:3001");
+  });
+
+  it("keeps loopback URLs for local laptop development", () => {
+    expect(resolveSocketServerUrl(
+      "http://localhost:3001",
+      "localhost",
+      "http://localhost:5173",
+    )).toBe("http://localhost:3001");
+  });
+
+  it("does not rewrite an explicitly configured remote API host", () => {
+    expect(resolveSocketServerUrl(
+      "https://api.skribbly.example",
+      "10.252.161.219",
+      "http://10.252.161.219:5173",
+    )).toBe("https://api.skribbly.example");
   });
 });
 
