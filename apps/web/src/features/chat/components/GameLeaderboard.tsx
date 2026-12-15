@@ -1,4 +1,6 @@
 import type { RoomPlayer } from "@skribbly/contracts";
+import { motion, useReducedMotion } from "motion/react";
+import { getMotionTransition } from "@/lib/motion";
 import { AVATARS } from "@/types/avatar";
 import { useGameStore } from "@/stores/gameStore";
 
@@ -10,6 +12,7 @@ interface GameLeaderboardProps {
 export function GameLeaderboard({ players, drawerPlayerId }: GameLeaderboardProps) {
   const snapshot = useGameStore((state) => state.snapshot);
   const liveEntries = useGameStore((state) => state.leaderboard);
+  const reduceMotion = Boolean(useReducedMotion());
   if (!snapshot) return null;
 
   const entries = liveEntries.length > 0
@@ -47,7 +50,7 @@ export function GameLeaderboard({ players, drawerPlayerId }: GameLeaderboardProp
             return rank;
           })();
           return (
-            <li key={entry.playerId} className={"game-leaderboard__entry" + (entry.guessedCorrectly ? " has-guessed" : "") + (entry.isDrawer ? " is-drawer" : "")}>
+            <motion.li key={entry.playerId} layout={!reduceMotion} transition={getMotionTransition(reduceMotion, "reorder")} className={"game-leaderboard__entry" + (entry.guessedCorrectly ? " has-guessed" : "") + (entry.isDrawer ? " is-drawer" : "")}>
               <span className="game-leaderboard__rank">{currentRank}</span>
               <span className={"game-leaderboard__avatar " + (avatar?.background ?? "avatar--paper")} aria-hidden="true">
                 {avatar?.emoji ?? "☺"}
@@ -57,7 +60,7 @@ export function GameLeaderboard({ players, drawerPlayerId }: GameLeaderboardProp
                 <small>{entry.isDrawer ? "Drawing" : entry.guessedCorrectly ? "Guessed it ✓" : "Guessing"}</small>
               </span>
               <strong key={entry.score} className="game-leaderboard__score">{entry.score.toLocaleString()}</strong>
-            </li>
+            </motion.li>
           );
         })}
       </ol>
