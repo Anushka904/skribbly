@@ -129,7 +129,12 @@ export function registerSocketHandlers(
     ...(options.gameOptions ?? {}),
     onStateChanged: (roomId, snapshot) => drawings?.onGameStateChanged(roomId, snapshot),
   });
-  drawings = new DrawingSessionManager(io, rooms, games, options.drawingOptions);
+  drawings = new DrawingSessionManager(io, rooms, games, {
+    ...(options.drawingOptions ?? {}),
+    // Drawing authorization must evaluate the same absolute server deadline
+    // against the exact clock source used by the authoritative game engine.
+    ...(options.gameOptions?.now === undefined ? {} : { now: options.gameOptions.now }),
+  });
   const drawingSessions = drawings;
   const hostTransferTimers = new Map<string, NodeJS.Timeout>();
   const playerCleanupTimers = new Map<string, NodeJS.Timeout>();
