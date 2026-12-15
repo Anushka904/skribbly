@@ -8,3 +8,4 @@ export * from "./timers/GameClock.js";
 export * from "./rules/GameRules.js";
 export * from "./rules/GameModePolicy.js";
 export * from "./scoring/scoring.types.js";
+export * from "./scoring/scoring.js";

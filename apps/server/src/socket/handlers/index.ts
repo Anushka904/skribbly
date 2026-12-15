@@ -3,6 +3,7 @@ import type {
   ClientToServerEvents,
   ErrorPayload,
   GameActionAcknowledgement,
+  GameChatActionAcknowledgement,
   RoomActionResult,
   RoomErrorCode,
   RoomSnapshot,
@@ -10,6 +11,8 @@ import type {
 } from "@skribbly/contracts";
 import {
   chooseGameWordRequestSchema,
+  gameChatHistoryRequestSchema,
+  gameChatSendRequestSchema,
   createRoomRequestSchema,
   joinRoomRequestSchema,
   kickPlayerRequestSchema,
@@ -389,7 +392,33 @@ export function registerSocketHandlers(
       acknowledgement(result);
     });
 
-    socket.on("disconnect", (reason) => {
+        socket.on("game:chat:send", (payload, acknowledgement: GameChatActionAcknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const parsed = gameChatSendRequestSchema.safeParse(payload);
+      if (!parsed.success) {
+        acknowledgement({
+          ok: false,
+          error: { code: "GAME_CHAT_INVALID", message: parsed.error.issues[0]?.message ?? "The chat message is invalid." },
+        });
+        return;
+      }
+      acknowledgement(games.submitChat(socket.id, parsed.data));
+    });
+
+    socket.on("game:chat:history:request", (payload, acknowledgement: GameChatActionAcknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const parsed = gameChatHistoryRequestSchema.safeParse(payload);
+      if (!parsed.success) {
+        acknowledgement({
+          ok: false,
+          error: { code: "GAME_CHAT_INVALID", message: "The chat history request is invalid." },
+        });
+        return;
+      }
+      acknowledgement(games.requestChatHistory(socket.id, parsed.data.gameId));
+    });
+
+socket.on("disconnect", (reason) => {
       const disconnected = rooms.disconnectPlayer(socket.id);
       console.info("[socket] Client disconnected:", socket.id, reason);
       if (!disconnected) return;

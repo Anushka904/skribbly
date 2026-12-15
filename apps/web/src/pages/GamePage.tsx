@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
 import { DrawingCanvas } from "@/features/drawing/components/DrawingCanvas";
+import { GameChatPanel } from "@/features/chat/components/GameChatPanel";
+import { GameLeaderboard } from "@/features/chat/components/GameLeaderboard";
+import { AVATARS } from "@/types/avatar";
 import { chooseGameWord, leaveRoom } from "@/services/socket/socket";
 import { navigate } from "@/services/router";
 import { useGameStore } from "@/stores/gameStore";
@@ -21,6 +24,7 @@ export default function GamePage() {
   const submitting = useGameStore((state) => state.isSubmitting);
   const gameError = useGameStore((state) => state.error);
   const notice = useGameStore((state) => state.notice);
+  const roundSummary = useGameStore((state) => state.roundSummary);
   const setNotice = useGameStore((state) => state.setNotice);
   const selfPlayerId = useRoomStore((state) => state.selfPlayerId);
   const room = useRoomStore((state) => state.snapshot);
@@ -122,6 +126,7 @@ export default function GamePage() {
         data-testid="game-stage"
       >
         {activeGame.phase === "WORD_SELECTION" ? (
+          <>
           <div className="game-phase-content">
             <span aria-hidden="true" className="phase-sticker phase-sticker--butter">✳</span>
             <span className="section-kicker">WORD SELECTION</span>
@@ -150,6 +155,11 @@ export default function GamePage() {
               <div className="game-waiting-chip">✎ {drawer?.nickname ?? "The drawer"} is picking…</div>
             )}
           </div>
+          <div className="game-phase-social">
+            <GameChatPanel gameId={activeGame.gameId} stateVersion={activeGame.stateVersion} disabled={false} />
+            <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
+          </div>
+          </>
         ) : null}
 
         {activeGame.phase === "DRAWING" ? (
@@ -159,7 +169,12 @@ export default function GamePage() {
                 <div>
                   <span className="section-kicker">{isDrawer ? "YOUR SECRET WORD" : "GUESS THE DRAWING"}</span>
                   <strong data-testid={isDrawer ? "private-word" : "masked-word"}>
-                    {isDrawer ? privateWord ?? "Loading your word…" : activeGame.maskedWord ?? "＿ ＿ ＿"}
+                    <span
+                      key={isDrawer ? privateWord ?? "private-word-loading" : activeGame.maskedWord ?? "masked-word-loading"}
+                      className="drawing-word-reveal"
+                    >
+                      {isDrawer ? privateWord ?? "Loading your word…" : activeGame.maskedWord ?? "＿ ＿ ＿"}
+                    </span>
                   </strong>
                 </div>
                 <span className={"drawing-role-pill" + (isDrawer ? " is-drawer" : "")}>
@@ -172,18 +187,26 @@ export default function GamePage() {
                 canDraw={canDraw}
               />
             </div>
-            <aside className="drawing-player-panel" aria-label="Players in this game">
+            <aside className="game-side-panel" aria-label="Game chat and scores">
+              <GameChatPanel
+                gameId={activeGame.gameId}
+                stateVersion={activeGame.stateVersion}
+                disabled={false}
+              />
+              <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
+              <div className="drawing-player-panel" aria-label="Players in this game">
               <div className="drawing-player-panel__heading">
                 <span className="section-kicker">YOUR CREW</span>
                 <strong>{players.length} players</strong>
               </div>
               <div className="drawing-player-list" data-testid="drawing-player-list">
                 {players.map((player) => {
+                  const avatar = AVATARS.find((entry) => entry.id === player.avatarId) ?? AVATARS[0];
                   const active = player.playerId === activeGame.drawerPlayerId;
                   const self = player.playerId === selfPlayerId;
                   return (
                     <div className={"drawing-player" + (active ? " is-drawer" : "")} key={player.playerId}>
-                      <span className="drawing-player__avatar">{player.nickname.slice(0, 1).toUpperCase()}</span>
+                      <span className="drawing-player__avatar" aria-label={avatar?.label ?? "Player avatar"}>{avatar?.emoji ?? "☺"}</span>
                       <span className="drawing-player__name">
                         <strong>{player.nickname}{self ? " (you)" : ""}</strong>
                         <small>{active ? "Has the pen" : player.connectionStatus === "connected" ? "In the room" : "Reconnecting"}</small>
@@ -197,17 +220,43 @@ export default function GamePage() {
                 <span aria-hidden="true">✳</span>
                 {isDrawer ? "Keep the word secret. Let the lines do the talking." : "Watch the strokes closely. Every update is live."}
               </div>
+            </div>
             </aside>
           </div>
         ) : null}
 
         {activeGame.phase === "ROUND_RESULTS" ? (
+          <>
           <div className="game-phase-content">
             <span aria-hidden="true" className="phase-sticker phase-sticker--mint">✓</span>
             <span className="section-kicker">TURN COMPLETE</span>
             <h2>This turn is complete.</h2>
-            <p>The selected word stays private in this phase. The next drawer will be up shortly.</p>
+            {roundSummary?.correctWord ? (
+              <p>The word was <strong className="round-summary__word">{roundSummary.correctWord}</strong>.</p>
+            ) : (
+              <p>No word was selected this turn.</p>
+            )}
+            <p>{
+              roundSummary?.completionReason === "everyone_guessed" ? "Everyone guessed correctly!"
+                : roundSummary?.completionReason === "drawer_disconnected" ? "The drawer disconnected, so this turn ended."
+                  : roundSummary?.completionReason === "player_removed" ? "The drawer left, so this turn ended."
+                    : roundSummary?.completionReason === "skipped" ? "This turn was skipped."
+                      : "Time is up—nice drawing!"
+            }</p>
+            {roundSummary ? (
+              <div className="round-summary__scores">
+                {Object.entries(roundSummary.scoreDeltas).filter(([, points]) => points > 0).map(([playerId, points]) => {
+                  const player = room?.players.find((entry) => entry.playerId === playerId);
+                  return <div key={playerId}><strong>{player?.nickname ?? "Player"}</strong><span>+{points} points</span></div>;
+                })}
+              </div>
+            ) : <p>Calculating the round summary…</p>}
           </div>
+          <div className="game-phase-social">
+            <GameChatPanel gameId={activeGame.gameId} stateVersion={activeGame.stateVersion} disabled={false} />
+            <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
+          </div>
+          </>
         ) : null}
 
         {activeGame.phase === "GAME_OVER" ? (
@@ -215,9 +264,9 @@ export default function GamePage() {
             <span aria-hidden="true" className="phase-sticker phase-sticker--coral">★</span>
             <span className="section-kicker">ALL ROUNDS COMPLETE</span>
             <h2>That’s a wrap, doodlers!</h2>
-            <p>Your crew completed {activeGame.totalRounds} rounds. Scoring and the final podium arrive in a later phase.</p>
+            <p>Your crew completed {activeGame.totalRounds} rounds. Here are the final scores.</p>
             <div className="game-final-roster" data-testid="game-final-roster">
-              {activeGame.playerOrder.map((playerId, index) => {
+              {[...activeGame.playerOrder].sort((left, right) => (activeGame.scores[right] ?? 0) - (activeGame.scores[left] ?? 0)).map((playerId, index) => {
                 const player = room?.players.find((entry) => entry.playerId === playerId);
                 return (
                   <div className="game-final-player" key={playerId}>

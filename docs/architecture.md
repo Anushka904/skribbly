@@ -48,3 +48,16 @@ All rooms, sessions, game states and timers are in-memory and are lost on server
 - Drawing sync can use a dedicated stroke/event module keyed by game ID and state version.
 - Guessing/scoring can add server-only correct-answer validation and mutate the existing scores/guessedPlayerIds fields.
 - Progressive hints can use the turn mode and a scheduled extension of the same timer abstraction.
+
+
+## Phase 5 — chat, guessing, hints and scoring
+
+Each active GameSession owns a bounded GameChatManager (last 50 messages) and per-player token buckets. GameSessionManager resolves the sender through RoomManager and owns all classification: normal chat, incorrect chat/guess, private close-guess feedback or correct guess. Correct guess text is never appended to chat; the public transcript contains only a safe "player guessed the word" notification.
+
+The secret word remains server-only. Guess normalization uses NFKC, locale-aware case folding and whitespace normalization; accent marks are removed only for Latin-script words, while Indic combining marks are preserved. Close guesses use optimal-string-alignment Damerau–Levenshtein distance with conservative length and distance thresholds.
+
+The deterministic scoring module is part of the framework-independent game engine. It awards 100–1,000 points based on the server's remaining drawing time and 100 points to the drawer per correct guess. Awards mutate the existing GameState scores and guessedPlayerIds; they do not create a second score store. All guess handling is synchronous within the event loop and duplicate awards are rejected.
+
+Hint tasks use the GameSessionManager's injected scheduler and drawing duration. Normal turns reveal at evenly spaced fractions of the configured drawing time. Hidden turns schedule no hints; Combination uses the GameState turnMode assigned by the existing game engine. Hint tasks are scoped to game/round/turn/drawer and are cancelled on turn completion or game end.
+
+The selected word can be disclosed only through the explicit game:round:summary event after the server transitions to ROUND_RESULTS. Public snapshots, chat history, guess notifications, hints and error payloads never include the selected word during WORD_SELECTION or DRAWING.
