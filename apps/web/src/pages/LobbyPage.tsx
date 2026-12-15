@@ -83,7 +83,9 @@ export default function LobbyPage() {
           <h1>Gather your <span>doodle crew.</span></h1>
           <p>Invite your people, pick your game settings, and get ready for some questionable art.</p>
         </div>
-        <div className="lobby-intro__doodle" aria-hidden="true">✎</div>
+        <div className="lobby-intro__doodle" aria-hidden="true">
+          <img src="/assets/illustrations/skribbly-mascot.jpg" alt="" />
+        </div>
       </section>
 
       {notice ? (
@@ -112,7 +114,7 @@ export default function LobbyPage() {
           <PlayerList canKick={isHost} onKick={(playerId) => void handleKick(playerId)} players={snapshot.players} />
           {snapshot.playerCount < 2 ? (
             <div className="lobby-empty-state">
-              <span aria-hidden="true">☻</span>
+              <img className="game-state-mascot" src="/assets/illustrations/skribbly-mascot.jpg" alt="" />
               <strong>It's a little quiet in here.</strong>
               <p>Copy the invitation link and bring your friends in.</p>
             </div>

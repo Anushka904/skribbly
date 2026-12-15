@@ -191,3 +191,8 @@ The visual system uses deep charcoal green (`#222921`), dark forest olive (`#303
 The four illustration assets were generated in Creative Claw using the four supplied reference images and Nano Banana 3 at 1K. Their permanent Creative Claw library URLs are currently referenced by the frontend stylesheet; they are not yet vendored into the repository as local binary files.
 
 See [docs/visual-identity.md](docs/visual-identity.md) for the tokens, artwork roles, asset provenance and layout rules.
+
+
+## Phase 6.1 — illustrated midnight sketchbook
+
+The frontend now uses a charcoal/olive and warm-paper visual system across the home page, multiplayer lobby and live game. The home hero uses the moonlit illustration; the bunny mascot appears in profile and selected waiting/result states; the drawing canvas stays a clean, undecorated paper surface. See [docs/phase-6-1-visual-system.md](docs/phase-6-1-visual-system.md) for the palette, typography, locally stored illustration files and asset provenance.

@@ -7,18 +7,18 @@ interface DrawingToolbarProps {
 }
 
 const colors = [
-  { label: "Black", value: "#34332F" },
-  { label: "White", value: "#FFFFFF" },
-  { label: "Red", value: "#E4574F" },
-  { label: "Orange", value: "#F29A38" },
-  { label: "Yellow", value: "#F4D36B" },
-  { label: "Green", value: "#4E9B69" },
-  { label: "Blue", value: "#3C86C6" },
-  { label: "Purple", value: "#8967B2" },
-  { label: "Pink", value: "#E77FA5" },
-  { label: "Brown", value: "#986B4C" },
-  { label: "Light gray", value: "#D6D2CA" },
-  { label: "Gray", value: "#8D8A82" },
+  { label: "Charcoal", value: "#222921" },
+  { label: "Warm ivory", value: "#F2EBDD" },
+  { label: "Muted gold", value: "#D6BF83" },
+  { label: "Sand", value: "#C9B89A" },
+  { label: "Sage", value: "#A3B196" },
+  { label: "Moss", value: "#66765D" },
+  { label: "Forest", value: "#465641" },
+  { label: "Deep forest", value: "#303B2E" },
+  { label: "Olive", value: "#899273" },
+  { label: "Terracotta", value: "#A2765F" },
+  { label: "Ochre", value: "#B18B50" },
+  { label: "Brown", value: "#78624F" },
 ];
 
 const sizes = [
