@@ -123,6 +123,7 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     await drawWithMouse(host, [[0.12, 0.25], [0.22, 0.33], [0.32, 0.24]]);
     await host.getByLabel("Undo").click();
     await expect(host.locator("[data-testid='drawing-sequence']")).not.toHaveText("SYNC #0");
+    await host.locator('.drawing-toolbar__tools button[aria-label="Brush"]').click();
     await host.getByLabel("Clear canvas").click();
     await drawWithMouse(host, [[0.55, 0.4], [0.64, 0.5], [0.74, 0.39], [0.83, 0.56]]);
 
