@@ -4,6 +4,7 @@ import { getMotionTransition } from "@/lib/motion";
 import { Button } from "@/components/ui/Button";
 import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
 import { DrawingCanvas } from "@/features/drawing/components/DrawingCanvas";
+import { canPlayerDraw } from "@/features/drawing/services/drawingPermission";
 import { GameChatPanel } from "@/features/chat/components/GameChatPanel";
 import { GameLeaderboard } from "@/features/chat/components/GameLeaderboard";
 import { AVATARS } from "@/types/avatar";
@@ -62,7 +63,7 @@ export default function GamePage() {
   const isDrawer = activeGame.drawerPlayerId === selfPlayerId;
   const drawer = room?.players.find((player) => player.playerId === activeGame.drawerPlayerId);
   const canChoose = isDrawer && activeGame.phase === "WORD_SELECTION" && wordChoices.length > 0;
-  const canDraw = isDrawer && activeGame.phase === "DRAWING" && secondsRemaining !== 0 && Boolean(privateWord);
+  const canDraw = canPlayerDraw(isDrawer, activeGame.phase, secondsRemaining);
   const players = activeGame.playerOrder.map((playerId) => room?.players.find((player) => player.playerId === playerId))
     .filter((player) => player !== undefined);
 
