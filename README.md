@@ -180,8 +180,3 @@ The active game now includes real-time chat and guess classification. The server
 The live leaderboard is projected from authoritative game scores. Normal turns progressively reveal selected letters using the existing game scheduler; Hidden turns do not reveal letters, and Combination mode follows the existing per-turn policy. The selected word is broadcast only in the explicit round-summary event after the server has entered ROUND_RESULTS.
 
 See [docs/gameplay-chat-scoring.md](docs/gameplay-chat-scoring.md) for scoring, normalization, rate limits, hints and word-privacy rules.
-
-
-## Phase 6.1 — illustrated midnight sketchbook
-
-The frontend now uses a charcoal/olive and warm-paper visual system across the home page, multiplayer lobby and live game. The home hero uses the moonlit illustration; the bunny mascot appears in profile and selected waiting/result states; the drawing canvas stays a clean, undecorated paper surface. See [docs/phase-6-1-visual-system.md](docs/phase-6-1-visual-system.md) for the palette, typography, locally stored illustration files and asset provenance.
