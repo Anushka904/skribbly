@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
 import { AVATARS } from "@/types/avatar";
+import { getMotionTransition } from "@/lib/motion";
 
 interface AvatarSelectorProps {
   selectedAvatarId: string;
@@ -20,6 +21,7 @@ export function AvatarSelector({ selectedAvatarId, onSelect }: AvatarSelectorPro
             aria-pressed={selected}
             className={"avatar-choice " + avatar.background + (selected ? " is-selected" : "")}
             onClick={() => onSelect(avatar.id)}
+            transition={getMotionTransition(Boolean(reduceMotion), "fast")}
             type="button"
             {...(reduceMotion ? {} : {
               whileHover: { y: -3, rotate: selected ? 0 : -2 },
