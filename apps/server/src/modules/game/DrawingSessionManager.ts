@@ -583,6 +583,10 @@ export class DrawingSessionManager {
       }
     }
 
+    // Keep the writable/frozen flag aligned with the authoritative phase,
+    // including when history is requested to recover a reconnecting client.
+    session.accepting = game.phase === "DRAWING";
+
     if (!this.consumeRateLimit(playerId)) {
       return failure("DRAWING_RATE_LIMITED", "Drawing history is being requested too frequently.");
     }
