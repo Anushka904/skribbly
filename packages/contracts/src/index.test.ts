@@ -5,6 +5,8 @@ import {
   roomSettingsSchema,
   roomSnapshotSchema,
   gameSnapshotSchema,
+  gameChatSendRequestSchema,
+  gameChatHistoryRequestSchema,
 } from "./index.js";
 
 describe("shared socket contracts", () => {
@@ -94,5 +96,28 @@ describe("shared socket contracts", () => {
       nonce: "test-ping",
       serverTime: 1_765_000_000_050,
     }).success).toBe(true);
+  });
+});
+
+
+describe("Phase 5 chat contracts", () => {
+  it("accepts bounded chat submissions and rejects empty, oversized or extra fields", () => {
+    const valid = {
+      gameId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      stateVersion: 4,
+      message: "Hello, doodlers!",
+    };
+    expect(gameChatSendRequestSchema.safeParse(valid).success).toBe(true);
+    expect(gameChatSendRequestSchema.safeParse({ ...valid, message: " " }).success).toBe(true);
+    expect(gameChatSendRequestSchema.safeParse({ ...valid, message: "x".repeat(201) }).success).toBe(false);
+    expect(gameChatSendRequestSchema.safeParse({ ...valid, senderId: "forged" }).success).toBe(false);
+    expect(gameChatSendRequestSchema.safeParse({ ...valid, stateVersion: -1 }).success).toBe(false);
+  });
+
+  it("validates game-scoped chat history requests", () => {
+    expect(gameChatHistoryRequestSchema.safeParse({
+      gameId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    }).success).toBe(true);
+    expect(gameChatHistoryRequestSchema.safeParse({ gameId: "not-a-game" }).success).toBe(false);
   });
 });

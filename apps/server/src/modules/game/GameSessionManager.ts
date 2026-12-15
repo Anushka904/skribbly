@@ -276,6 +276,10 @@ export class GameSessionManager {
       return { ok: false, error: { code: "GAME_CHAT_INVALID", message: "Messages must contain 1–200 characters." } };
     }
     const now = this.now();
+    if (state.phase === "DRAWING" && state.phaseEndsAt !== null && now >= state.phaseEndsAt) {
+      this.endDrawing(roomId, active, "time_expired");
+      return { ok: true, kind: "ignored" };
+    }
     if (!active.chat.allowMessage(playerId, now)) {
       return { ok: false, error: { code: "GAME_CHAT_RATE_LIMITED", message: "You're sending messages too quickly. Try again in a moment." } };
     }
@@ -797,6 +801,7 @@ export class GameSessionManager {
   ): void {
     const snapshot = this.snapshot(active.session, active.revealedPositions);
     const channel = roomChannel(roomId);
+    this.io.to(channel).emit("game:snapshot", snapshot);
     const { state } = active.session;
     const systemText = event === "started"
       ? "The game has started. Good luck, doodlers!"
@@ -819,7 +824,6 @@ export class GameSessionManager {
       active.chat.append(message);
       this.io.to(channel).emit("game:chat:message", message);
     }
-    this.io.to(channel).emit("game:snapshot", snapshot);
     this.emitPhaseAndTurn(roomId, active.session);
 
     if (event === "started" || event === "round-started") {

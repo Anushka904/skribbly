@@ -77,3 +77,27 @@ Drawing mutations are accepted only when the socket's resolved room member is co
 Identical point-batch retries are acknowledged with the original sequence; altered duplicates and out-of-order batches are rejected. History snapshots establish a high-water sequence boundary; consumers ignore old/duplicate operations and request a fresh snapshot on a gap. Undo removes the most recent completed visible stroke. Clear empties the visible board and forms a non-undoable barrier, so undo cannot restore pre-clear content.
 
 See docs/drawing-protocol.md for limits, operation semantics, lifecycle, and reconnection ordering.
+
+
+## Phase 5 — client to server
+
+| Event | Payload | Purpose |
+| --- | --- | --- |
+| game:chat:send | GameChatSendRequest | Submit a normal chat message or a guess for server-side classification |
+| game:chat:history:request | GameChatHistoryRequest | Restore the latest bounded history for the active game |
+
+The sender identity and timestamp are derived from authenticated room membership and the server clock. The client never sends a score, guess classification, correct word or authoritative deadline.
+
+## Phase 5 — server to client
+
+| Event | Payload | Purpose |
+| --- | --- | --- |
+| game:chat:message | GameChatMessage | Safe public chat/system/correct-guess transcript item |
+| game:chat:history | gameId + GameChatMessage[] | Recent bounded game history |
+| game:guess:correct | GameGuessCorrectEvent | Public correct-guess and score update; contains no answer text |
+| game:guess:close | GameGuessCloseEvent | Private close-guess feedback to the submitting socket |
+| game:leaderboard:update | GameLeaderboardEntry[] | Authoritative ordered leaderboard |
+| game:hint:revealed | GameHintEvent | Updated masked word and hint counts |
+| game:round:summary | GameRoundSummaryEvent | Round result, score deltas and correct word after ROUND_RESULTS begins |
+
+The raw correct submission is never emitted. Close-guess events are sent only to the requesting socket. The game:round:summary event is the sole public payload allowed to contain the selected answer, and it is emitted after the game phase has changed to ROUND_RESULTS.

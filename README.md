@@ -171,3 +171,12 @@ The server game integration test uses three real Socket.IO clients and an inject
 - docs/architecture.md — workspace boundaries, authoritative game session and phase transitions
 - docs/socket-events.md — shared typed room, game and drawing event contracts
 - docs/drawing-protocol.md — Phase 4.1 drawing protocol, operation semantics, limits and recovery
+
+
+## Phase 5 — chat, guessing, hints and scoring
+
+The active game now includes real-time chat and guess classification. The server compares messages against its private selected word, suppresses raw correct answers, sends close-guess feedback only to the submitting player, and awards speed-based points to correct guessers plus a fixed drawer reward.
+
+The live leaderboard is projected from authoritative game scores. Normal turns progressively reveal selected letters using the existing game scheduler; Hidden turns do not reveal letters, and Combination mode follows the existing per-turn policy. The selected word is broadcast only in the explicit round-summary event after the server has entered ROUND_RESULTS.
+
+See [docs/gameplay-chat-scoring.md](docs/gameplay-chat-scoring.md) for scoring, normalization, rate limits, hints and word-privacy rules.

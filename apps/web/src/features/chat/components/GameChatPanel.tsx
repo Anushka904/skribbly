@@ -81,7 +81,7 @@ export function GameChatPanel({ gameId, stateVersion, disabled }: GameChatPanelP
           </div>
         ) : messages.map((message) => (
           <article
-            className={"game-chat-message" + (message.kind === "correct_guess" ? " is-correct" : "")}
+            className={"game-chat-message" + (message.kind === "correct_guess" ? " is-correct" : "") + (message.kind === "system" ? " is-system" : "")}
             key={message.messageId}
           >
             <span className="game-chat-message__avatar" aria-hidden="true">{message.nickname.slice(0, 1).toUpperCase()}</span>
