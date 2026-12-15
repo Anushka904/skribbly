@@ -168,7 +168,6 @@ export function removePlayerFromTurnOrder(state: GameState, playerId: string): G
     turnIndex: cursor,
     drawerPlayerId: currentWasRemoved ? null : state.drawerPlayerId,
     guessedPlayerIds: state.guessedPlayerIds.filter((id) => id !== playerId),
-    scores: Object.fromEntries(Object.entries(state.scores).filter(([id]) => id !== playerId)),
     phase: currentWasRemoved ? "ROUND_RESULTS" : state.phase,
     phaseStartedAt: currentWasRemoved ? null : state.phaseStartedAt,
     phaseEndsAt: currentWasRemoved ? null : state.phaseEndsAt,
