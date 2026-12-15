@@ -1,5 +1,3 @@
-import { motion } from "motion/react";
-
 export const UI_MOTION = {
   fast: { duration: 0.12, ease: "easeOut" },
   standard: { duration: 0.18, ease: "easeOut" },
@@ -14,5 +12,3 @@ export function getMotionTransition(
 ) {
   return reducedMotion ? { duration: 0 } : UI_MOTION[preset];
 }
-
-export { motion };
