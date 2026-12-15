@@ -169,7 +169,12 @@ export default function GamePage() {
                 <div>
                   <span className="section-kicker">{isDrawer ? "YOUR SECRET WORD" : "GUESS THE DRAWING"}</span>
                   <strong data-testid={isDrawer ? "private-word" : "masked-word"}>
-                    {isDrawer ? privateWord ?? "Loading your word…" : activeGame.maskedWord ?? "＿ ＿ ＿"}
+                    <span
+                      key={isDrawer ? privateWord ?? "private-word-loading" : activeGame.maskedWord ?? "masked-word-loading"}
+                      className="drawing-word-reveal"
+                    >
+                      {isDrawer ? privateWord ?? "Loading your word…" : activeGame.maskedWord ?? "＿ ＿ ＿"}
+                    </span>
                   </strong>
                 </div>
                 <span className={"drawing-role-pill" + (isDrawer ? " is-drawer" : "")}>

@@ -56,7 +56,7 @@ export function GameLeaderboard({ players, drawerPlayerId }: GameLeaderboardProp
                 <strong>{entry.nickname}</strong>
                 <small>{entry.isDrawer ? "Drawing" : entry.guessedCorrectly ? "Guessed it ✓" : "Guessing"}</small>
               </span>
-              <strong className="game-leaderboard__score">{entry.score.toLocaleString()}</strong>
+              <strong key={entry.score} className="game-leaderboard__score">{entry.score.toLocaleString()}</strong>
             </li>
           );
         })}

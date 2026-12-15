@@ -920,3 +920,28 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .game-chat-message__avatar.avatar--sky, .game-leaderboard__avatar.avatar--sky { background: #e2f2f8; }
 .game-chat-message__avatar.avatar--lilac, .game-leaderboard__avatar.avatar--lilac { background: #eee8f5; }
 .game-chat-message__avatar.avatar--paper, .game-leaderboard__avatar.avatar--paper { background: #f3eee4; }
+
+/* Small gameplay feedback animations; all respect reduced-motion preferences. */
+@keyframes game-score-pop {
+  0% { transform: scale(.92); color: #4e8b63; }
+  65% { transform: scale(1.06); }
+  100% { transform: scale(1); color: #554b3a; }
+}
+@keyframes game-hint-reveal {
+  0% { transform: translateY(2px); background: rgba(244,211,107,.32); }
+  100% { transform: translateY(0); background: transparent; }
+}
+@keyframes game-chat-enter {
+  0% { opacity: 0; transform: translateY(3px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.game-leaderboard__entry { transition: background .18s ease; }
+.game-leaderboard__score { display: inline-block; animation: game-score-pop .28s ease-out; }
+.drawing-word-reveal { display: inline-block; border-radius: 4px; animation: game-hint-reveal .28s ease-out; }
+.game-chat-message:not(.is-system) { animation: game-chat-enter .16s ease-out; }
+.round-summary__scores > div { animation: game-chat-enter .2s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .game-leaderboard__score, .drawing-word-reveal, .game-chat-message, .round-summary__scores > div {
+    animation: none !important;
+  }
+}
