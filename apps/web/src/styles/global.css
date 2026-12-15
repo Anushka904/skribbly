@@ -333,6 +333,42 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .lobby-room-bar__divider { width: 1px; height: 37px; background: var(--color-line); }
 .invitation-controls { display: flex; align-items: center; justify-content: flex-end; gap: 9px; flex-wrap: wrap; }
 .copy-feedback { color: #5c8669; font-size: 10px; font-weight: 700; }
+.copy-manual {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--color-muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+.copy-manual input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 1.5px solid rgba(52,51,47,.22);
+  border-radius: 10px;
+  background: #fffefa;
+  color: var(--color-ink);
+  font-size: 12px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.copy-manual small {
+  color: var(--color-muted);
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.copy-manual--code { flex-basis: 100%; }
+@media (max-width: 620px) {
+  .room-code { flex-wrap: wrap; }
+  .room-code .copy-manual { flex-basis: 100%; }
+  .invitation-controls .copy-manual { flex-basis: 100%; }
+}
+
 .lobby-content-grid { width: min(1240px, 100%); margin: 0 auto; display: grid; grid-template-columns: minmax(290px,.85fr) minmax(0,1.15fr); align-items: start; gap: 19px; }
 .lobby-players-panel, .lobby-settings-card { padding: 22px; }
 .room-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 17px; }
