@@ -174,11 +174,8 @@ export default function GamePage() {
           <div className="game-phase-content">
             <span aria-hidden="true" className="phase-sticker phase-sticker--mint">✓</span>
             <span className="section-kicker">TURN COMPLETE</span>
-            <h2>{activeGame.revealedWord ? "The word was…" : "This turn was skipped."}</h2>
-            {activeGame.revealedWord ? (
-              <div className="game-revealed-word" data-testid="revealed-word">{activeGame.revealedWord}</div>
-            ) : null}
-            <p>The next drawer will be up shortly.</p>
+            <h2>This turn is complete.</h2>
+            <p>The selected word stays private in this phase. The next drawer will be up shortly.</p>
           </div>
         ) : null}
 
