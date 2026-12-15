@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { getMotionTransition } from "@/lib/motion";
 import { AVATARS } from "@/types/avatar";
 import { sendGameChat, requestGameChatHistory } from "@/services/socket/socket";
 import { useGameStore } from "@/stores/gameStore";
@@ -16,6 +18,7 @@ export function GameChatPanel({ gameId, stateVersion, disabled }: GameChatPanelP
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const reduceMotion = Boolean(useReducedMotion());
   const listRef = useRef<HTMLDivElement>(null);
   const shouldStickToBottom = useRef(true);
 
@@ -106,12 +109,22 @@ export function GameChatPanel({ gameId, stateVersion, disabled }: GameChatPanelP
           );
         })}
       </div>
-      {feedback ? (
-        <div className="game-chat-feedback" role="status">
-          <span aria-hidden="true">✳</span>{feedback.message}
-          <button type="button" aria-label="Dismiss feedback" onClick={() => setFeedback(null)}>×</button>
-        </div>
-      ) : null}
+      <AnimatePresence initial={false}>
+        {feedback ? (
+          <motion.div
+            key={feedback.gameId + ":" + feedback.stateVersion + ":" + feedback.message}
+            className="game-chat-feedback"
+            role="status"
+            initial={reduceMotion ? false : { opacity: 0, y: 3 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -2 }}
+            transition={getMotionTransition(reduceMotion, "fast")}
+          >
+            <span aria-hidden="true">✳</span>{feedback.message}
+            <button type="button" aria-label="Dismiss feedback" onClick={() => setFeedback(null)}>×</button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
       {error ? <p className="game-chat-error" role="alert">{error}</p> : null}
       <form className="game-chat-panel__form" onSubmit={(event) => void submit(event)}>
         <textarea

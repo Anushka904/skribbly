@@ -27,6 +27,7 @@ export function JoinRoomModal({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
     setError(null);
     if (!profile.nickname.trim()) {
       setError("Choose a nickname before joining a room.");

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { getMotionTransition } from "@/lib/motion";
 import { Button } from "@/components/ui/Button";
 import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
 import { DrawingCanvas } from "@/features/drawing/components/DrawingCanvas";
@@ -29,6 +31,9 @@ export default function GamePage() {
   const selfPlayerId = useRoomStore((state) => state.selfPlayerId);
   const room = useRoomStore((state) => state.snapshot);
   const [clockTick, setClockTick] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const roomSubmitting = useRoomStore((state) => state.isSubmitting);
+  const reduceMotion = Boolean(useReducedMotion());
 
   useEffect(() => {
     const updateClock = () => setClockTick(Date.now());
@@ -66,8 +71,14 @@ export default function GamePage() {
   }
 
   async function handleLeave() {
+    if (leaving || roomSubmitting) return;
+    setLeaving(true);
     const result = await leaveRoom();
-    if (result.ok) navigate("/");
+    if (result.ok) {
+      navigate("/");
+    } else {
+      setLeaving(false);
+    }
   }
 
   return (
@@ -88,7 +99,14 @@ export default function GamePage() {
           <ConnectionStatus />
           <span className={"game-timer" + (secondsRemaining !== null && secondsRemaining <= 5 ? " is-urgent" : "")}>
             <span aria-hidden="true">◷</span>
+            <motion.span
+            key={secondsRemaining ?? "no-timer"}
+            initial={reduceMotion ? false : { opacity: 0, y: 2 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={getMotionTransition(reduceMotion, "fast")}
+          >
             {secondsRemaining === null ? "—:—" : formatTime(secondsRemaining)}
+          </motion.span>
           </span>
         </div>
       </header>
@@ -125,6 +143,14 @@ export default function GamePage() {
         data-phase={activeGame.phase}
         data-testid="game-stage"
       >
+        <motion.div
+          key={activeGame.phase}
+          className="game-stage__phase"
+          initial={reduceMotion || activeGame.phase === "DRAWING" ? false : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={getMotionTransition(reduceMotion, "standard")}
+          style={{ width: "100%" }}
+        >
         {activeGame.phase === "WORD_SELECTION" ? (
           <>
           <div className="game-phase-content">
@@ -138,15 +164,24 @@ export default function GamePage() {
             </p>
             {canChoose ? (
               <div className="game-word-options" data-testid="word-options">
-                {wordChoices.map((word) => (
-                  <Button
+                {wordChoices.map((word, index) => (
+                  <motion.div
                     key={word}
-                    disabled={submitting}
-                    onClick={() => void handleChooseWord(word)}
-                    variant="secondary"
+                    initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      ...getMotionTransition(reduceMotion, "fast"),
+                      delay: reduceMotion ? 0 : index * 0.035,
+                    }}
                   >
-                    {word}
-                  </Button>
+                    <Button
+                      disabled={submitting}
+                      onClick={() => void handleChooseWord(word)}
+                      variant="secondary"
+                    >
+                      {word}
+                    </Button>
+                  </motion.div>
                 ))}
               </div>
             ) : isDrawer ? (
@@ -277,15 +312,16 @@ export default function GamePage() {
                 );
               })}
             </div>
-            <Button onClick={() => void handleLeave()} variant="primary">Back to home</Button>
+            <Button disabled={leaving || roomSubmitting} onClick={() => void handleLeave()} variant="primary">{leaving ? "Leaving..." : "Back to home"}</Button>
           </div>
         ) : null}
+        </motion.div>
       </section>
 
       <footer className="game-footer">
         <span>✳ &nbsp; Have fun. Be kind to the drawer.</span>
         {activeGame.phase !== "GAME_OVER" ? (
-          <Button onClick={() => void handleLeave()} variant="quiet">Leave game</Button>
+          <Button disabled={leaving || roomSubmitting} onClick={() => void handleLeave()} variant="quiet">{leaving ? "Leaving..." : "Leave game"}</Button>
         ) : null}
       </footer>
     </main>
