@@ -25,7 +25,7 @@ export function RoomCode({ roomCode }: RoomCodeProps) {
   return (
     <div className="room-code">
       <div>
-        <span className="room-code__label">ROOM CODE</span>
+        <span className="room-code__label">Room code</span>
         <strong aria-label={"Room code " + roomCode} className="room-code__value" data-testid="room-code">
           {roomCode}
         </strong>

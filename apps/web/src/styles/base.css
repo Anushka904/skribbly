@@ -1,0 +1,144 @@
+/* Base: reset extras, typography, world backdrop, shared primitives. */
+* { box-sizing: border-box; }
+html { min-width: 320px; min-height: 100%; background: var(--sky); }
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  font-size: 17px;
+  line-height: 1.35;
+  background: var(--sky);
+}
+h1, h2, h3, p { margin-block: 0; }
+button, input, select, textarea { font: inherit; }
+button { color: inherit; }
+::selection { background: var(--butter); color: var(--ink); }
+
+:where(button, input, select, textarea, a, [tabindex]):focus-visible {
+  outline: 4px solid var(--white);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 7px var(--ink);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Every page sits on the same world: sky, clouds and a meadow strip. */
+.world {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--sky);
+}
+.world__cloud { position: absolute; width: clamp(130px, 18vw, 250px); height: auto; }
+.world__cloud--a { top: 5%; left: -2%; }
+.world__cloud--b { top: 12%; right: -3%; width: clamp(150px, 22vw, 300px); }
+.world__cloud--c { top: 52%; left: -5%; width: clamp(110px, 14vw, 190px); opacity: 0.96; }
+.world__meadow {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: clamp(56px, 9vh, 110px);
+}
+.world__meadow-fill { fill: var(--meadow); }
+.world__meadow-line { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+.world__bush { fill: var(--meadow-deep); stroke: var(--ink); stroke-width: 3; }
+.world__bush--light { fill: var(--lime); }
+
+.page-shell {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  padding: 0 clamp(14px, 4vw, 56px) calc(clamp(70px, 11vh, 130px) + var(--safe-bottom));
+}
+
+/* Brand lockup: puffy outlined sign lettering */
+.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; }
+.brand__mark { display: grid; place-items: center; width: 40px; height: 40px; transform: rotate(-7deg); color: var(--ink); }
+.brand__mark svg { width: 100%; height: 100%; }
+.brand__word {
+  color: var(--lime);
+  font: 800 clamp(28px, 3.4vw, 36px)/1 var(--font-display);
+  letter-spacing: 0.01em;
+  -webkit-text-stroke: 7px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 var(--ink);
+}
+.brand__word span { color: var(--pink); }
+
+.top-bar {
+  width: min(1280px, 100%);
+  min-height: 80px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-block: 12px;
+}
+.top-bar__right { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+
+/* Handwritten captions, like notes pinned to the page */
+.hand-note { font: 700 22px/1.1 var(--font-hand); color: var(--ink); }
+
+/* Section heading used inside cards: plain, no eyebrow labels */
+.panel-title { font: 800 clamp(24px, 3vw, 30px)/1.05 var(--font-display); letter-spacing: 0; }
+
+.loading-doodle {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: var(--line);
+  border-radius: 46% 54% 50% 50%;
+  background: var(--butter);
+  box-shadow: var(--lift);
+  font: 800 30px var(--font-display);
+  animation: spin-slow 3.2s linear infinite;
+}
+.room-loading, .game-loading {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+.room-loading h1, .game-loading h1 { font: 800 clamp(28px, 5vw, 38px)/1.1 var(--font-display); }
+.room-loading p { max-width: 38ch; color: var(--ink); }
+
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: 0.4; transform: scale(0.8); } }
+@keyframes pop-in {
+  0% { opacity: 0; transform: scale(0.6) rotate(-6deg); }
+  70% { opacity: 1; transform: scale(1.08) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

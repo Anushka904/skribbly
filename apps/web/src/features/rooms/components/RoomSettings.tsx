@@ -80,7 +80,6 @@ export function RoomSettingsPanel({ settings, isHost, pending = false, onUpdate 
     <section className="room-settings-panel" aria-labelledby="room-settings-heading">
       <div className="room-panel-heading">
         <div>
-          <span className="section-kicker">MAKE IT YOUR GAME</span>
           <h2 id="room-settings-heading">Room settings</h2>
         </div>
         <span className="settings-lock">{isHost ? "✎ Host controls" : "♧ Host only"}</span>
@@ -162,7 +161,7 @@ export function RoomSettingsPanel({ settings, isHost, pending = false, onUpdate 
             <span className="room-setting__label">Custom words</span>
             <p>Add words your group wants to draw. Up to 50 words.</p>
           </div>
-          <span className="custom-word-count">{isHost ? settings.customWords.length + "/50" : "PRIVATE"}</span>
+          <span className="custom-word-count">{isHost ? settings.customWords.length + "/50" : "host only"}</span>
         </div>
         {!isHost ? (
           <p className="custom-words-empty">The custom word list is private to the host.</p>

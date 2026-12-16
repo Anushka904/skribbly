@@ -5,7 +5,7 @@ interface HostControlsProps {
 export function HostControls({ isHost }: HostControlsProps) {
   return (
     <div className="host-controls">
-      <span className="host-controls__icon" aria-hidden="true">{isHost ? "✦" : "☼"}</span>
+      <span className="host-controls__icon" aria-hidden="true">{isHost ? "★" : "☼"}</span>
       <div>
         <strong>{isHost ? "You're the room host" : "Waiting for the host"}</strong>
         <p>

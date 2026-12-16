@@ -1,18 +1,18 @@
 import { motion, useReducedMotion } from "motion/react";
 import { getMotionTransition } from "@/lib/motion";
 import { Button } from "@/components/ui/Button";
-import { AVATARS } from "@/types/avatar";
+import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import type { RoomPlayer } from "@skribbly/contracts";
 
 interface LobbyPlayerCardProps {
   player: RoomPlayer;
   canKick: boolean;
   onKick: (playerId: string) => void;
+  isSelf?: boolean;
 }
 
-export function LobbyPlayerCard({ player, canKick, onKick }: LobbyPlayerCardProps) {
+export function LobbyPlayerCard({ player, canKick, onKick, isSelf = false }: LobbyPlayerCardProps) {
   const reduceMotion = Boolean(useReducedMotion());
-  const avatar = AVATARS.find((item) => item.id === player.avatarId) ?? AVATARS[0];
 
   return (
     <motion.article
@@ -23,8 +23,8 @@ export function LobbyPlayerCard({ player, canKick, onKick }: LobbyPlayerCardProp
       animate={{ opacity: 1, y: 0 }}
       exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -6 }}
     >
-      <div className={"lobby-player-avatar " + (avatar?.background ?? "avatar--paper")}>
-        <span aria-hidden="true">{avatar?.emoji ?? "☺"}</span>
+      <div className="lobby-player-avatar">
+        <PlayerAvatar avatarId={player.avatarId} size={56} />
         <span
           aria-label={player.connectionStatus}
           className={"player-presence-dot player-presence-dot--" + player.connectionStatus}
@@ -34,7 +34,8 @@ export function LobbyPlayerCard({ player, canKick, onKick }: LobbyPlayerCardProp
       <div className="lobby-player-meta">
         <div className="lobby-player-name">
           <strong>{player.nickname}</strong>
-          {player.isHost ? <span className="host-chip">✦ HOST</span> : null}
+          {isSelf ? <span className="self-chip">you</span> : null}
+          {player.isHost ? <span className="host-chip">★ host</span> : null}
         </div>
         <span className={"player-state" + (player.ready ? " player-state--ready" : "")}>
           {player.connectionStatus === "disconnected"
