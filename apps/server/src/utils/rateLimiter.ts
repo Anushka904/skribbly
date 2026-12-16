@@ -39,6 +39,10 @@ export class FixedWindowRateLimiter {
     }
   }
 
+  get size(): number {
+    return this.buckets.size;
+  }
+
   clear(): void {
     this.buckets.clear();
   }
