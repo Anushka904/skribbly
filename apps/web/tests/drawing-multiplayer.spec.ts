@@ -56,7 +56,7 @@ async function waitForSyncedBoard(page: import("@playwright/test").Page) {
   await expect(page.locator(".drawing-sync-status")).toHaveText("In sync", { timeout: 15_000 });
 }
 
-test("three independent browser sessions draw, erase, undo, clear and recover the authoritative board", async ({ browser }) => {
+test("three independent browser sessions draw, erase, undo, clear and recover the authoritative board", async ({ browser, browserName }) => {
   test.setTimeout(90_000);
   const contexts = await Promise.all([
     browser.newContext({ viewport: { width: 1280, height: 900 } }),
@@ -218,7 +218,13 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     const previousSequence = Number(
       (await guest.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
     );
-    await drawWithTouch(guest);
+    if (browserName === "chromium") {
+      await drawWithTouch(guest);
+    } else {
+      // CDP touch synthesis is Chromium-only; Firefox/WebKit still exercise
+      // the same second-player drawing/sync path using their native mouse input.
+      await drawWithMouse(guest, [[0.25, 0.55], [0.34, 0.49], [0.43, 0.58]]);
+    }
     await expect.poll(async () => {
       const sequences = await Promise.all([guest, host, invitee].map(async (page) => Number(
         (await page.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "-1",
@@ -321,7 +327,7 @@ async function normalizedInkBounds(
   }, color);
 }
 
-test("phone and laptop drawing stay aligned in both directions across different canvas sizes", async ({ browser }) => {
+test("mobile-sized and desktop browser sessions keep drawing aligned in both directions", async ({ browser, browserName }) => {
   test.setTimeout(90_000);
   const laptopContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const phoneContext = await browser.newContext({
@@ -406,7 +412,11 @@ test("phone and laptop drawing stay aligned in both directions across different 
 
     // Phone -> laptop: a different color lets us compare just this second stroke.
     await phone.getByLabel("Blue").tap();
-    await drawWithTouchPoints(phone, [[0.58, 0.56], [0.66, 0.64], [0.75, 0.58], [0.84, 0.72]]);
+    if (browserName === "chromium") {
+      await drawWithTouchPoints(phone, [[0.58, 0.56], [0.66, 0.64], [0.75, 0.58], [0.84, 0.72]]);
+    } else {
+      await drawWithMouse(phone, [[0.58, 0.56], [0.66, 0.64], [0.75, 0.58], [0.84, 0.72]]);
+    }
     await Promise.all([laptop, phone].map(waitForSyncedBoard));
     const [laptopBlue, phoneBlue] = await Promise.all([
       normalizedInkBounds(laptop, "blue"),
@@ -431,7 +441,11 @@ test("phone and laptop drawing stay aligned in both directions across different 
     );
     await phone.getByLabel("Orange").tap();
     await expect(phone.getByLabel("Orange")).toHaveAttribute("aria-pressed", "true");
-    await drawWithTouchButtonFallback(phone, [[0.2, 0.72], [0.29, 0.64], [0.38, 0.76], [0.47, 0.67]]);
+    if (browserName === "chromium") {
+      await drawWithTouchButtonFallback(phone, [[0.2, 0.72], [0.29, 0.64], [0.38, 0.76], [0.47, 0.67]]);
+    } else {
+      await drawWithMouse(phone, [[0.2, 0.72], [0.29, 0.64], [0.38, 0.76], [0.47, 0.67]]);
+    }
     await expect.poll(async () => Number(
       (await phone.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
     ), { timeout: 15_000 }).toBeGreaterThan(sequenceBeforeOrange);
