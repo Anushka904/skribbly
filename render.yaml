@@ -1,0 +1,56 @@
+# Render Blueprint for the single authoritative Socket.IO backend.
+# Keep numInstances at 1: rooms, sessions, matches, timers and drawing history
+# are process-local. Do not enable autoscaling or a second instance.
+services:
+  - type: web
+    name: skribbly-api
+    runtime: node
+    plan: 1c-2g
+    region: singapore
+    branch: main
+    rootDir: .
+    buildCommand: corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm install --frozen-lockfile && pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/server build
+    startCommand: pnpm --filter @skribbly/server start
+    healthCheckPath: /readyz
+    numInstances: 1
+    maxShutdownDelaySeconds: 60
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "10000"
+      # Replace with the actual Vercel production origin after creating the project.
+      # Include any additional approved origins as a comma-separated allowlist.
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: MAX_SOCKET_CONNECTIONS
+        value: "300"
+      - key: SOCKET_RATE_LIMIT_WINDOW_MS
+        value: "60000"
+      - key: ROOM_CREATE_RATE_LIMIT
+        value: "5"
+      - key: ROOM_JOIN_RATE_LIMIT
+        value: "15"
+      - key: ROOM_SETTINGS_RATE_LIMIT
+        value: "30"
+      - key: ROOM_READY_RATE_LIMIT
+        value: "30"
+      - key: GAME_ACTION_RATE_LIMIT
+        value: "30"
+      - key: GAME_STATE_RATE_LIMIT
+        value: "20"
+      - key: CHAT_HISTORY_RATE_LIMIT
+        value: "20"
+      - key: GAME_WORD_SELECTION_MS
+        value: "15000"
+      - key: GAME_ROUND_RESULTS_MS
+        value: "3000"
+      - key: GAME_DRAWER_RECONNECT_GRACE_MS
+        value: "5000"
+      - key: GAME_DRAWING_DURATION_OVERRIDE_MS
+        value: "0"
