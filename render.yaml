@@ -2,7 +2,7 @@ services:
   - type: web
     name: skribbly-server
     runtime: node
-    plan: starter
+    plan: 0.5c-512mb
     region: singapore
     branch: main
     rootDir: .
