@@ -10,7 +10,7 @@ import { World } from "@/components/ui/World";
 import { AvatarSelector } from "@/features/home/AvatarSelector";
 import { JoinRoomModal } from "@/features/rooms/components/JoinRoomModal";
 import { navigate } from "@/services/router";
-import { createRoom } from "@/services/socket/socket";
+import { createRoom, reconnectSocket } from "@/services/socket/socket";
 import { useAppStore, type GameLanguage } from "@/stores/appStore";
 import { useRoomStore } from "@/stores/roomStore";
 import { AVATARS } from "@/types/avatar";
@@ -32,6 +32,7 @@ export default function HomePage({ initialRoomCode = "" }: HomePageProps) {
   const language = useAppStore((state) => state.profile.language);
   const appError = useAppStore((state) => state.appError);
   const connectionStatus = useAppStore((state) => state.connection.status);
+  const connectionError = useAppStore((state) => state.connection.error);
   const updateNickname = useAppStore((state) => state.updateNickname);
   const selectAvatar = useAppStore((state) => state.selectAvatar);
   const setLanguage = useAppStore((state) => state.setLanguage);
@@ -140,6 +141,27 @@ export default function HomePage({ initialRoomCode = "" }: HomePageProps) {
             </div>
 
             <div className="shop__tile shop__tile--actions">
+              {connectionStatus !== "connected" ? (
+                <div
+                  className="connection-warning"
+                  role={connectionStatus === "error" || connectionStatus === "disconnected" ? "alert" : "status"}
+                >
+                  <div className="connection-warning__copy">
+                    <strong>
+                      {connectionStatus === "connecting" || connectionStatus === "reconnecting"
+                        ? "Connecting to the game server..."
+                        : "The game server is not connected."}
+                    </strong>
+                    <p>
+                      {connectionError
+                        ?? "Room creation and joining will be available as soon as the server connection is restored."}
+                    </p>
+                  </div>
+                  <Button onClick={reconnectSocket} variant="secondary">
+                    Retry connection
+                  </Button>
+                </div>
+              ) : null}
               {appError ? <p className="inline-error" role="alert">{appError}</p> : null}
               {roomError ? <p className="inline-error" role="alert">{roomError}</p> : null}
               {roomNotice ? <p className="room-home-notice" role="status">{roomNotice}</p> : null}
