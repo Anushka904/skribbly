@@ -301,7 +301,11 @@ export function reconnectSocket(): void {
     connectSocket();
     return;
   }
-  if (!socket.connected) socket.connect();
+  if (!socket.connected) {
+    useAppStore.getState().setConnectionStatus("connecting");
+    useAppStore.getState().setConnectionError(null);
+    socket.connect();
+  }
 }
 
 function requireConnectedSocket(): SkribblySocket {
