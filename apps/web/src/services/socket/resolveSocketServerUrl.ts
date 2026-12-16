@@ -13,6 +13,24 @@ function isPrivateIpv4(hostname: string): boolean {
     || (first === 192 && second === 168);
 }
 
+export function validateProductionSocketServerUrl(value: string | undefined): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:"
+      && url.hostname.length > 0
+      && !url.username
+      && !url.password
+      && url.pathname === "/"
+      && !url.search
+      && !url.hash
+      && !LOOPBACK_HOSTS.has(url.hostname.toLowerCase())
+      && !isPrivateIpv4(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Resolve the Socket.IO endpoint consistently with the server's development
  * bind address. The server defaults to IPv4 127.0.0.1, so using the hostname
