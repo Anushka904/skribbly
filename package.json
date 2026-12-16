@@ -4,7 +4,7 @@
   "private": true,
   "packageManager": "pnpm@12.29.0",
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.13.0 <25"
   },
   "scripts": {
     "dev": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --parallel --filter @skribbly/web --filter @skribbly/server dev",
