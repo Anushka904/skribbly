@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config/env.js";
+import { isAllowedSocketOrigin } from "../src/app.js";
 
 describe("server network defaults", () => {
+  it("requires the configured frontend origin for production Socket.IO handshakes", () => {
+    expect(isAllowedSocketOrigin("https://skribbly.example.com", "https://skribbly.example.com", false, false)).toBe(true);
+    expect(isAllowedSocketOrigin("https://attacker.example", "https://skribbly.example.com", false, false)).toBe(false);
+    expect(isAllowedSocketOrigin(undefined, "https://skribbly.example.com", false, false)).toBe(false);
+  });
+
+  it("keeps no-Origin clients and development LAN origins compatible outside production", () => {
+    expect(isAllowedSocketOrigin(undefined, "http://localhost:5173", false, true)).toBe(true);
+    expect(isAllowedSocketOrigin("http://192.168.1.22:5173", "http://localhost:5173", true, true)).toBe(true);
+  });
   it("binds on all interfaces so other devices on the LAN can reach the server", () => {
     expect(loadConfig({ NODE_ENV: "test" }).host).toBe("0.0.0.0");
   });

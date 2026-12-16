@@ -65,17 +65,28 @@ function isDevelopmentLanOrigin(origin: string): boolean {
   }
 }
 
-function createOriginPolicy(clientOrigin: string, allowDevelopmentLanOrigins: boolean) {
+export function isAllowedSocketOrigin(
+  origin: string | undefined,
+  clientOrigin: string,
+  allowDevelopmentLanOrigins = false,
+  allowMissingOrigin = true,
+): boolean {
+  if (!origin) return allowMissingOrigin;
   const configuredOrigin = new URL(clientOrigin).origin;
+  return origin === configuredOrigin
+    || (allowDevelopmentLanOrigins && isDevelopmentLanOrigin(origin));
+}
+
+function createOriginPolicy(
+  clientOrigin: string,
+  allowDevelopmentLanOrigins: boolean,
+  allowMissingOrigin = true,
+) {
   return (
     origin: string | undefined,
     callback: (error: Error | null, allow?: boolean | string | string[]) => void,
   ) => {
-    if (
-      !origin
-      || origin === configuredOrigin
-      || (allowDevelopmentLanOrigins && isDevelopmentLanOrigin(origin))
-    ) {
+    if (isAllowedSocketOrigin(origin, clientOrigin, allowDevelopmentLanOrigins, allowMissingOrigin)) {
       callback(null, true);
       return;
     }
@@ -134,7 +145,9 @@ export function createApplicationServer(
   options: ApplicationOptions = {},
 ): SkribblyApplication {
   const clientOrigin = options.clientOrigin ?? "http://localhost:5173";
-  const originPolicy = createOriginPolicy(clientOrigin, options.allowDevelopmentLanOrigins ?? false);
+  const allowDevelopmentLanOrigins = options.allowDevelopmentLanOrigins ?? false;
+  const production = options.production ?? false;
+  const originPolicy = createOriginPolicy(clientOrigin, allowDevelopmentLanOrigins, !production);
   const isReady = options.isReady ?? (() => true);
   const app = createExpressApp(clientOrigin, options.allowDevelopmentLanOrigins ?? false, {
     isReady, production: options.production ?? false,
@@ -144,6 +157,14 @@ export function createApplicationServer(
     cors: { origin: originPolicy, methods: ["GET", "POST"] },
     transports: ["websocket", "polling"],
     maxHttpBufferSize: options.maxHttpBufferSize ?? 65_536,
+    // CORS protects polling in browsers, but WebSocket upgrades need their own
+    // Origin check. Production requires the configured frontend for both.
+    allowRequest: (request, callback) => {
+      const origin = request.headers.origin;
+      originPolicy(origin, (error, allowed) => {
+        callback(error ? error.message : null, !error && allowed === true);
+      });
+    },
   });
   io.use((_socket, next) => {
     if (!isReady()) {
