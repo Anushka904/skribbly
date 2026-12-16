@@ -33,6 +33,12 @@ const ROOM_SESSION_KEY = "skribbly-room-session";
 const ROOM_PLAYER_KEY = "skribbly-room-player";
 let socket: SkribblySocket | null = null;
 let chatHistoryLoadedForGame: string | null = null;
+let restartReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearRestartReconnectTimer(): void {
+  if (restartReconnectTimer) clearTimeout(restartReconnectTimer);
+  restartReconnectTimer = null;
+}
 
 function getServerUrl(): string {
   return resolveSocketServerUrl(
@@ -129,6 +135,7 @@ export function connectSocket(): SkribblySocket {
   }) as SkribblySocket;
 
   const handleConnect = () => {
+    clearRestartReconnectTimer();
     const connectedAt = Date.now();
     const currentStore = useAppStore.getState();
     currentStore.setConnectionStatus("connected");
@@ -194,6 +201,19 @@ export function connectSocket(): SkribblySocket {
   instance.on("connect_error", handleConnectError);
   instance.on("pong", handlePong);
   instance.on("server:error", handleServerError);
+  instance.on("server:restarting", (payload) => {
+    clearRestartReconnectTimer();
+    useAppStore.getState().setConnectionStatus("reconnecting");
+    useAppStore.getState().setConnectionError("Skribbly is restarting for an update. Reconnecting automatically...");
+    useGameStore.getState().clearGame();
+    const retryAfterMs = Math.max(500, Math.min(10_000, payload.retryAfterMs));
+    restartReconnectTimer = setTimeout(() => {
+      restartReconnectTimer = null;
+      if (socket === instance && !instance.connected) {
+        instance.connect();
+      }
+    }, retryAfterMs);
+  });
   instance.on("room:snapshot", (snapshot) => {
     useRoomStore.getState().setSnapshot(snapshot);
   });
@@ -215,6 +235,7 @@ export function connectSocket(): SkribblySocket {
   instance.on("room:session:expired", (payload) => {
     clearRoomSession();
     useRoomStore.getState().clearRoom();
+    useGameStore.getState().clearGame();
     useRoomStore.getState().setNotice(payload.reason);
   });
   instance.on("room:player:joined", (payload) => {
@@ -309,6 +330,7 @@ export function connectSocket(): SkribblySocket {
 }
 
 export function disconnectSocket(): void {
+  clearRestartReconnectTimer();
   if (!socket) return;
 
   socket.off("connect");
@@ -316,6 +338,7 @@ export function disconnectSocket(): void {
   socket.off("connect_error");
   socket.off("pong");
   socket.off("server:error");
+  socket.off("server:restarting");
   socket.off("room:snapshot");
   socket.off("room:error");
   socket.off("room:closed");
