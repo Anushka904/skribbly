@@ -461,7 +461,7 @@ describe("server-authoritative post-game reset and frozen results", () => {
       });
     }
 
-    const staleChat = await guest.timeout(3_000).emitWithAck("game:chat:send", {
+    const staleChat = await restoredGuest!.timeout(3_000).emitWithAck("game:chat:send", {
       gameId: firstGameId,
       stateVersion: finalHost.stateVersion,
       message: "a message from the old game",
