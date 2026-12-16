@@ -59,6 +59,16 @@ function clearRoomSession(): void {
   window.localStorage.removeItem(ROOM_PLAYER_KEY);
 }
 
+function createPingNonce(): string {
+  const bytes = new Uint8Array(16);
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi?.getRandomValues) {
+    cryptoApi.getRandomValues(bytes);
+    return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  }
+  return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+}
+
 export function connectSocket(): SkribblySocket {
   if (socket) {
     if (!socket.connected && !socket.active) socket.connect();
@@ -93,7 +103,7 @@ export function connectSocket(): SkribblySocket {
     currentStore.setLastConnectedAt(connectedAt);
     instance.emit("ping", {
       clientSentAt: connectedAt,
-      nonce: globalThis.crypto.randomUUID(),
+      nonce: createPingNonce(),
     });
 
     if (getRoomSessionToken()) useRoomStore.getState().setRestoring(true);
@@ -283,6 +293,15 @@ export function disconnectSocket(): void {
 
 export function getSocket(): SkribblySocket | null {
   return socket;
+}
+
+/** Manually restart the client connection after a failed initial connection. */
+export function reconnectSocket(): void {
+  if (!socket) {
+    connectSocket();
+    return;
+  }
+  if (!socket.connected) socket.connect();
 }
 
 function requireConnectedSocket(): SkribblySocket {
