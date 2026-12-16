@@ -167,7 +167,7 @@ export function createExpressApp(
       response.status(503).json({ status: "not_ready", service: "skribbly-server" });
       return;
     }
-    response.status(200).json({ status: "ok", service: "skribbly-server" });
+    response.status(200).json({ status: "ok", service: "skribbly-server", timestamp: Date.now() });
   };
 
   app.get("/livez", liveness);
