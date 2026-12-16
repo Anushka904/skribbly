@@ -451,7 +451,15 @@ describe("server-authoritative post-game reset and frozen results", () => {
       gameId: rematchId,
     });
     expect(newChatHistory.ok).toBe(true);
-    if (newChatHistory.ok) expect(newChatHistory.messages).toEqual([]);
+    if (newChatHistory.ok) {
+      expect(newChatHistory.messages).toHaveLength(1);
+      expect(newChatHistory.messages[0]).toMatchObject({
+        gameId: rematchId,
+        playerId: "system",
+        kind: "system",
+        text: "The game has started. Good luck, doodlers!",
+      });
+    }
 
     const staleChat = await guest.timeout(3_000).emitWithAck("game:chat:send", {
       gameId: firstGameId,
