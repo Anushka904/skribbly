@@ -13,11 +13,13 @@ describe("HTTP and Socket.IO foundation", () => {
   let application: SkribblyApplication;
   let client: TestClient | undefined;
   let serverUrl: string;
+  let ready = true;
 
   beforeAll(async () => {
     application = createApplicationServer({
       clientOrigin: "http://localhost:5173",
       allowDevelopmentLanOrigins: true,
+      isReady: () => ready,
     });
     await new Promise<void>((resolve, reject) => {
       application.httpServer.once("error", reject);
@@ -55,6 +57,26 @@ describe("HTTP and Socket.IO foundation", () => {
     expect(body.status).toBe("ok");
     expect(body.service).toBe("skribbly-server");
     expect(body.timestamp).toEqual(expect.any(Number));
+  });
+
+  it("separates liveness from readiness while the process is shutting down", async () => {
+    expect((await fetch(serverUrl + "/health/live")).status).toBe(200);
+    expect((await fetch(serverUrl + "/health/ready")).status).toBe(200);
+    ready = false;
+    const readiness = await fetch(serverUrl + "/health/ready");
+    const liveness = await fetch(serverUrl + "/health/live");
+    expect(readiness.status).toBe(503);
+    expect(await readiness.json()).toMatchObject({ status: "not_ready" });
+    expect(liveness.status).toBe(200);
+    ready = true;
+  });
+
+  it("sets baseline security headers and disables health caching", async () => {
+    const response = await fetch(serverUrl + "/health");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("x-frame-options")).toBe("DENY");
+    expect(response.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
   it("allows a private-LAN Vite origin in development", async () => {
