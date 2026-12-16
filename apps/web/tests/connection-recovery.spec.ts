@@ -44,7 +44,6 @@ test("diagnoses a healthy backend behind a failed Socket.IO handshake and Retry 
 
   blockSocketRequests = false;
   await page.unroute("**/socket.io/**");
-  await page.unrouteWebSocket(isSocketWebSocket);
   await page.getByRole("button", { name: "Retry connection" }).click();
 
   await expect(page.locator(".connection-status--connected")).toContainText(
