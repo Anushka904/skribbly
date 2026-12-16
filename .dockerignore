@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+**/dist
+**/coverage
+.git
+.github
+.vercel
+.render
+.env
+.env.*
+!.env.example
+playwright-report
+test-results
+*.log
