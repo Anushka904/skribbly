@@ -82,6 +82,13 @@ describe("production-style Socket.IO origin policy and in-memory restart recover
   it("enforces the exact allowlist for WebSocket and polling handshakes", async () => {
     const { url } = await startProductionServer();
 
+    const deniedHttp = await fetch(url + "/health", {
+      headers: { Origin: "https://untrusted.example" },
+    });
+    expect(deniedHttp.status).toBe(403);
+    expect(deniedHttp.headers.get("access-control-allow-origin")).toBeNull();
+    expect(deniedHttp.headers.get("cache-control")).toBe("no-store");
+
     const allowedWebSocket = makeClient(url, { origin: CLIENT_ORIGIN, transport: "websocket" });
     await connect(allowedWebSocket);
     expect(allowedWebSocket.connected).toBe(true);
