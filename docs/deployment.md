@@ -116,6 +116,19 @@ There is intentionally no automated production deploy workflow and no repository
 
 For rollback, use Render deploy history to roll both services to a compatible known-good pair. The frontend embeds its backend URL and client/server contracts can evolve together. After rollback, verify health endpoints and run a two-client smoke test. A backend rollback ends active in-memory rooms.
 
-## Remaining pre-launch validation
+## Manual device and accessibility checklist
 
-CI cannot verify a real provider deployment, public DNS/TLS, public network behavior, physical Android/iOS touch handling, screen-reader operation or a full WCAG 2.2 AA audit. Before public launch, perform the provider smoke checklist, physical Android Chrome and iOS Safari checks, keyboard/screen-reader and 200%-400% zoom checks, and record any remaining defects.
+These checks are **not covered by CI and have not been physically performed as part of this repository handoff**. Record the device, OS/browser version, build SHA and result for each pass.
+
+- [ ] **Android Chrome:** create/join a room, draw with a finger, switch brush/eraser, undo/clear, rotate the device, background/resume the tab, and confirm the connection status recovers.
+- [ ] **iOS Safari:** repeat the room and drawing flows; verify the share sheet, viewport resizing, safe-area insets around the notch/home indicator, and browser background/resume behavior.
+- [ ] **Touch and stylus:** verify pointer down/move/up/cancel, uninterrupted strokes, quick taps, pointer capture, and that drawing does not accidentally scroll the page. Test stylus input where a device is available.
+- [ ] **Rotation and layout:** switch portrait/landscape during lobby and gameplay; check that the canvas, toolbar, chat, leaderboard, dialogs and podium remain usable without clipped controls.
+- [ ] **Network interruption:** toggle airplane mode or Wi-Fi during a room and during a match; restore connectivity and confirm the client reconnects, restores a valid live session, or clears an expired session without leaving a frozen game screen.
+- [ ] **Keyboard:** complete home, lobby, settings, dialogs and post-game actions without a pointer; confirm logical Tab order, Enter/Space activation, Escape behavior and clearly visible focus indicators.
+- [ ] **Screen readers:** use TalkBack on Android and VoiceOver on iOS to verify accessible names for controls, form errors, player/chat updates, connection status, timers and results announcements.
+- [ ] **Zoom and reflow:** verify 200% and 400% browser zoom with no inaccessible actions or horizontal overflow on the home page, lobby, game screen and results screen.
+- [ ] **Reduced motion:** enable the OS reduced-motion setting and confirm celebrations, transitions and animated UI are appropriately reduced.
+- [ ] **Browser diagnostics:** review console errors, failed asset requests, CSP report-only violations and network/Socket.IO failures during the above flows.
+
+CI cannot verify a real provider deployment, public DNS/TLS, physical-device input, screen-reader operation or a full WCAG 2.2 AA audit. Complete the above checks and the two-device production smoke test before public launch; record remaining defects rather than treating this checklist as a claim of compliance.
