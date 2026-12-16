@@ -1,8 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-test("three independent browsers create, join, synchronize and leave a private lobby", async ({ browser }) => {
+test("three independent browsers create, join, synchronize and leave a private lobby", async ({ browser, browserName }) => {
   const contexts = await Promise.all([
-    browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }),
+    browser.newContext({
+      viewport: { width: 390, height: 844 },
+      ...(browserName === "firefox" ? {} : { isMobile: true, hasTouch: true }),
+    }),
     browser.newContext(),
     browser.newContext(),
   ]);
@@ -21,7 +24,7 @@ test("three independent browsers create, join, synchronize and leave a private l
 
     await host.getByLabel("Your nickname").fill("SketchHost");
     await guest.getByLabel("Your nickname").fill("SketchB");
-    await host.getByRole("button", { name: /Create a room/ }).tap();
+    await host.getByRole("button", { name: /Create a room/ }).click();
 
     await expect(host).toHaveURL(/\/room\/[A-HJ-NP-Z2-9]{6}$/);
     await expect(host.locator(".lobby-footer-actions")).toBeVisible();
@@ -49,7 +52,7 @@ test("three independent browsers create, join, synchronize and leave a private l
       await expect(page.locator(".player-count")).toHaveText("3/8");
     }
 
-    await host.getByRole("button", { name: "I'm ready!" }).tap();
+    await host.getByRole("button", { name: "I'm ready!" }).click();
     await guest.getByRole("button", { name: "I'm ready!" }).click();
     const guestCardOnHost = host.locator(".lobby-player-card").filter({ hasText: "SketchB" });
     await expect(guestCardOnHost).toContainText("Ready to doodle");
