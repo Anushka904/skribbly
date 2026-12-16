@@ -110,7 +110,7 @@ describe("socket server address resolution", () => {
       "http://localhost:3001",
       "localhost",
       "http://localhost:5173",
-    )).toBe("http://localhost:3001");
+    )).toBe("http://127.0.0.1:3001");
   });
 
   it("does not rewrite an explicitly configured remote API host", () => {
