@@ -35,7 +35,7 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
       : null;
     const focusFrame = window.requestAnimationFrame(() => {
       const dialog = dialogRef.current;
-      const preferredTarget = dialog?.querySelector<HTMLElement>("[autofocus]");
+      const preferredTarget = dialog?.querySelector<HTMLElement>("[data-autofocus]");
       const firstTarget = dialog?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
       (preferredTarget ?? firstTarget ?? dialog)?.focus();
     });
