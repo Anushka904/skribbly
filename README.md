@@ -13,7 +13,7 @@ Skribbly is a real-time multiplayer drawing and guessing game inspired by Skribb
 - Host-only **Play again** and **Back to lobby** actions.
 - Responsive layouts and reduced-motion-aware celebrations.
 
-The backend is currently a single Node.js process. Rooms, sessions, active games, drawing histories, chat and frozen results are held in memory. Restarting the backend clears them. Persistent storage, multi-instance coordination, hosting and production deployment are intentionally outside this product-completion phase.
+The backend is currently a single Node.js process. Rooms, sessions, active games, drawing histories, chat and frozen results are held in memory. Restarting the backend clears them. Persistent storage and multi-instance coordination are intentionally deferred. Hosting preparation is documented in [docs/deployment.md](docs/deployment.md); this repository does not create hosting services or deploy the application.
 
 ## Technology stack
 
@@ -240,7 +240,7 @@ The physical-device checks must be recorded separately from Playwright viewport 
 - [docs/drawing-protocol.md](docs/drawing-protocol.md) — drawing protocol, operation semantics, limits and recovery.
 - [docs/gameplay-chat-scoring.md](docs/gameplay-chat-scoring.md) — chat, guessing, scoring, rate limits and hints.
 
-Hosting architecture, security hardening, production configuration, monitoring and deployment are intentionally left to the next phase.
+See [docs/deployment.md](docs/deployment.md) for production hosting preparation, security controls, environment settings, monitoring, release and rollback guidance. These instructions prepare a manual deployment; they do not imply that a service has been created or deployed.
 
 
 ## Production deployment
