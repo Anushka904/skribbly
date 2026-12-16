@@ -13,7 +13,7 @@ Skribbly is a real-time multiplayer drawing and guessing game inspired by Skribb
 - Host-only **Play again** and **Back to lobby** actions.
 - Responsive layouts and reduced-motion-aware celebrations.
 
-The backend is currently a single Node.js process. Rooms, sessions, active games, drawing histories, chat and frozen results are held in memory. Restarting the backend clears them. Persistent storage, multi-instance coordination, hosting and production deployment are intentionally outside this product-completion phase.
+The backend is designed for an initial **single-instance production deployment**. Rooms, sessions, active games, drawing histories, chat, rate-limit buckets and frozen results are process-local and are cleared by a backend restart. Production hosting, security controls, health checks, graceful shutdown, monitoring guidance and deployment configuration are documented in [docs/production-deployment.md](docs/production-deployment.md).
 
 ## Technology stack
 
@@ -26,7 +26,7 @@ The backend is currently a single Node.js process. Rooms, sessions, active games
 | Tests | Vitest, real Socket.IO integration clients, Playwright |
 | Workspace | pnpm 12.29.0 monorepo |
 
-Node.js must be **22.13.0 or newer**.
+Node.js 24.24.0 is pinned for the production build and CI. The supported package engine range is Node.js >=22.13.0 and <25.
 
 ## Repository structure
 
@@ -48,7 +48,7 @@ The dependency direction is `apps -> packages`. Shared packages do not import ap
 
 ## Local setup
 
-Prerequisites: Node.js 22.13+, Corepack, pnpm 12.29.0 and Git.
+Prerequisites: Node.js 24.24.0 (or another supported Node 22/24 release), Corepack, pnpm 12.29.0 and Git.
 
 From the repository root:
 
@@ -220,6 +220,20 @@ Browser viewport tests do not prove physical Android or iOS behaviour. On actual
 - Reconnection after a network interruption and after the phone backgrounds the browser.
 
 The physical-device checks must be recorded separately from Playwright viewport results.
+
+## Production deployment and operations
+
+Phase 2 prepares (but does not execute) the production deployment.
+
+- Architecture: Vercel static frontend + one always-on Render Node Web Service for Socket.IO.
+- The Render Blueprint is `render.yaml`; the Vercel build/output configuration is `vercel.json`.
+- Production environment variables and provider setup are documented in [docs/production-deployment.md](docs/production-deployment.md).
+- Production CI is protected by a manual, main-only workflow in `.github/workflows/deploy-production.yml`; Render auto-deploy is off.
+- Backend readiness/liveness endpoints: `/readyz` and `/livez`. The Phase 1 `/health` contract is retained for the client diagnostic.
+- Production requires an explicit HTTPS `CLIENT_ORIGIN` allowlist and a Vercel build-time `VITE_SERVER_URL` that points at a public HTTPS backend origin.
+- The initial deployment must stay at one backend instance. Rooms and active matches do not survive a backend restart; players must create/join a room again after a process replacement.
+
+No hosting account, paid plan, domain, DNS record, deploy hook, secret or live deployment has been created by this repository change. Physical-device Android/iOS and assistive-technology testing remain release checklist items.
 
 ## Troubleshooting
 
