@@ -20,6 +20,7 @@ describe("HTTP and Socket.IO foundation", () => {
       clientOrigin: "http://localhost:5173",
       allowDevelopmentLanOrigins: true,
       isReady: () => ready,
+      eventRateLimits: { windowMs: 1_000, maxEventsPerWindow: 1 },
     });
     await new Promise<void>((resolve, reject) => {
       application.httpServer.once("error", reject);
@@ -102,5 +103,32 @@ describe("HTTP and Socket.IO foundation", () => {
     expect(response.nonce).toBe(payload.nonce);
     expect(response.clientSentAt).toBe(payload.clientSentAt);
     expect(response.serverTime).toEqual(expect.any(Number));
+
+    const limited = new Promise<{ code: string }>((resolve) => {
+      client?.once("server:error", resolve);
+    });
+    client.emit("ping", {
+      clientSentAt: Date.now(),
+      nonce: "rate-limited-ping",
+    });
+    expect(await limited).toMatchObject({ code: "RATE_LIMITED" });
+
+    // A rejected event must not tear down an otherwise healthy Socket.IO session.
+    expect(client.connected).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 1_050));
+
+    const recoveredPong = new Promise<PongResponse>((resolve) => {
+      client?.once("pong", resolve);
+    });
+    const retryPayload = {
+      clientSentAt: Date.now(),
+      nonce: "ping-after-rate-window",
+    };
+    client.emit("ping", retryPayload);
+    expect(await recoveredPong).toMatchObject({
+      nonce: retryPayload.nonce,
+      clientSentAt: retryPayload.clientSentAt,
+    });
+    expect(client.connected).toBe(true);
   });
 });
