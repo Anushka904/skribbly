@@ -92,7 +92,11 @@ export function connectSocket(): SkribblySocket {
     reconnectionDelay: 500,
     reconnectionDelayMax: 5_000,
     timeout: 10_000,
-    transports: ["websocket", "polling"],
+    // Start with HTTP long-polling so local proxies/firewalls that reject
+    // WebSocket handshakes do not prevent the initial Socket.IO connection.
+    // Socket.IO upgrades to WebSocket automatically when it is available.
+    transports: ["polling", "websocket"],
+    tryAllTransports: true,
   }) as SkribblySocket;
 
   const handleConnect = () => {
