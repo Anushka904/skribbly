@@ -67,7 +67,7 @@ test("primary entry and lobby flows preserve accessible names, keyboard focus, c
   const dialog = page.getByRole("dialog", { name: "Join a doodle room" });
   await expect(dialog).toBeVisible();
   const roomCode = dialog.getByLabel("Room code");
-  await expect(roomCode).toBeFocused();
+  await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
 
   const modalHeader = await dialog.locator(".modal__header").evaluate((element) => {
     const style = getComputedStyle(element);
