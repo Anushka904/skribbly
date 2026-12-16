@@ -1,0 +1,65 @@
+name: Manual production release
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_release:
+        description: "I have reviewed the main branch CI result and authorize deploying this exact commit."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: skribbly-production-release
+  cancel-in-progress: false
+
+jobs:
+  deploy-api:
+    name: Deploy the API to Render
+    if: github.ref == 'refs/heads/main' && inputs.confirm_release == true
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Verify this exact main commit passed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          conclusion="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --commit "$GITHUB_SHA" --json status,conclusion --jq '[.[] | select(.status == "completed") | .conclusion] | first // "missing"')"
+          if [ "$conclusion" != "success" ]; then
+            echo "The exact main commit has no successful CI run (found: $conclusion)." >&2
+            exit 1
+          fi
+      - name: Validate protected deploy hook secret
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$RENDER_DEPLOY_HOOK_URL"
+          case "$RENDER_DEPLOY_HOOK_URL" in
+            https://api.render.com/deploy/*) ;;
+            *) echo "RENDER_DEPLOY_HOOK_URL must be an HTTPS Render deploy hook." >&2; exit 1 ;;
+          esac
+      - name: Trigger the manually authorized Render deployment
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 20 -X POST "$RENDER_DEPLOY_HOOK_URL"
+
+  deploy-frontend:
+    name: Deploy the frontend through Vercel Git integration
+    if: github.ref == 'refs/heads/main' && inputs.confirm_release == true
+    needs: deploy-api
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Confirm Vercel production branch policy
+        run: |
+          echo "Vercel production deployments are configured through the Git integration on main."
+          echo "The release operator must verify the Vercel deployment for $GITHUB_SHA is Ready."
+          echo "No Vercel token or deployment command is used by this workflow."
