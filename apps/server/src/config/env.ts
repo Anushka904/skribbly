@@ -19,6 +19,7 @@ const serverEnvironmentSchema = z.object({
   SOCKET_ROOM_JOIN_MAX_PER_MINUTE: z.coerce.number().int().min(1).max(60).default(12),
   SOCKET_CHAT_MAX_PER_WINDOW: z.coerce.number().int().min(1).max(120).default(12),
   SOCKET_MAX_HTTP_BUFFER_BYTES: z.coerce.number().int().min(8_192).max(262_144).default(65_536),
+  SOCKET_MAX_CONNECTIONS: z.coerce.number().int().min(10).max(2_000).default(200),
 }).superRefine((config, context) => {
   const clientOrigin = config.CLIENT_ORIGIN ?? "http://localhost:5173";
   const originUrl = new URL(clientOrigin);
@@ -45,6 +46,7 @@ export interface ServerConfig {
   socketRoomJoinMaxPerMinute: number;
   socketChatMaxPerWindow: number;
   socketMaxHttpBufferBytes: number;
+  socketMaxConnections: number;
 }
 
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -71,5 +73,6 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): ServerConfi
     socketRoomJoinMaxPerMinute: result.data.SOCKET_ROOM_JOIN_MAX_PER_MINUTE,
     socketChatMaxPerWindow: result.data.SOCKET_CHAT_MAX_PER_WINDOW,
     socketMaxHttpBufferBytes: result.data.SOCKET_MAX_HTTP_BUFFER_BYTES,
+    socketMaxConnections: result.data.SOCKET_MAX_CONNECTIONS,
   };
 }
