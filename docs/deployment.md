@@ -52,12 +52,13 @@ Configure these values in the backend service:
 | `SOCKET_ROOM_JOIN_MAX_PER_MINUTE` | `12` |
 | `SOCKET_CHAT_MAX_PER_WINDOW` | `12` |
 | `SOCKET_MAX_HTTP_BUFFER_BYTES` | `65536` |
+| `SOCKET_MAX_CONNECTIONS` | `200` | Maximum concurrent Socket.IO clients accepted by this single backend process |
 
 Game timing variables retain their validated defaults in `.env.example`. Production startup now requires `CLIENT_ORIGIN` to be an explicit HTTPS origin only (no path, query, fragment or credentials). HTTP CORS and Socket.IO use the same exact origin policy. Development LAN allowances are disabled in production. CORS is a browser-origin control, not user authentication or DDoS protection.
 
 Render terminates public TLS and forwards HTTP to the process. The backend listens on Render's injected `PORT` and binds to `0.0.0.0`; browser traffic uses HTTPS/WSS.
 
-The Socket.IO HTTP buffer is capped at 64 KiB. General event traffic, room creation/join and chat are throttled per socket. Drawing events retain their separate server-side drawer authorization, Zod checks, 8 KiB event cap, stroke/point/operation limits and drawing token bucket. These per-socket controls are a basic abuse guard, not distributed-denial-of-service protection. Add edge/WAF protection and shared rate limits if traffic requires it.
+The Socket.IO HTTP buffer is capped at 64 KiB. The process accepts at most 200 concurrent Socket.IO clients by default; adjust `SOCKET_MAX_CONNECTIONS` only after load testing the selected instance. General event traffic, room creation/join and chat are throttled per socket. Drawing events retain their separate server-side drawer authorization, Zod checks, 8 KiB event cap, stroke/point/operation limits and drawing token bucket. These per-process/per-socket controls are basic abuse and resource guards, not distributed-denial-of-service protection. Add edge/WAF protection and shared rate limits if traffic requires it.
 
 Baseline security headers are set by Express. The static site configures cache headers, HSTS, frame denial and a **Content-Security-Policy-Report-Only** policy. Report-only is deliberate: the application currently imports Google Fonts and includes runtime styling. Check browser console violations on the deployed site before enforcing CSP. Once the real backend host is known, narrow `connect-src` to the actual API and WebSocket host.
 
