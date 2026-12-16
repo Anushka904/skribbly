@@ -126,12 +126,12 @@
   padding: 6px 10px;
   border-bottom: var(--line);
   background: var(--sky-deep);
-  color: var(--white);
+  color: var(--ink);
 }
 .window--pink .window__bar { background: var(--pink); color: var(--ink); }
 .window--meadow .window__bar { background: var(--meadow-deep); color: var(--ink); }
 .window--butter .window__bar { background: var(--butter); color: var(--ink); }
-.window--grape .window__bar { background: var(--grape); color: var(--white); }
+.window--grape .window__bar { background: #6751a8; color: var(--white); }
 .window__dots { display: inline-flex; gap: 5px; }
 .window__dots i { width: 11px; height: 11px; border: 2px solid var(--ink); border-radius: 3px; background: var(--butter); }
 .window__dots i:first-child { background: var(--pink-soft); }
@@ -172,7 +172,7 @@
   padding: 7px 10px 7px 14px;
   border-bottom: var(--line);
   background: var(--sky-deep);
-  color: var(--white);
+  color: var(--ink);
 }
 .modal__header h2 { font: 400 14px/1.2 var(--font-pixel); letter-spacing: 0.02em; }
 .modal__content { padding: 18px; overflow-y: auto; }
