@@ -1,189 +1,235 @@
 # Skribbly
 
-Skribbly is a real-time multiplayer drawing and guessing game inspired by the playful spirit of Skribbl.io. It is being built in phases with a server-authoritative game engine and a hand-drawn, paper-inspired browser interface.
+Skribbly is a real-time multiplayer drawing and guessing game inspired by Skribbl.io. It combines a server-authoritative multiplayer game engine with an illustrated, paper-like interface, synchronized drawing, chat, guessing, scoring and a post-game winner podium.
 
-## Current implementation
+## Current product
 
-### Phase 1 — foundation
+- Private multiplayer rooms with six-character codes and invitation URLs.
+- Server-owned player sessions, room membership, presence, readiness, host controls and settings.
+- Host-started matches with private word selection, per-turn deadlines, deterministic drawer rotation and server-authoritative score awards.
+- Live chat, close-guess feedback, correct-guess announcements, hints and a live leaderboard.
+- A normalized vector drawing protocol with mouse/touch/pointer input, brush, eraser, undo, clear, ordered acknowledgements, replay and snapshot recovery.
+- A final results screen with a ranked top-three podium and full final standings.
+- Host-only **Play again** and **Back to lobby** actions.
+- Responsive layouts and reduced-motion-aware celebrations.
 
-- pnpm TypeScript monorepo
-- React, Vite, Tailwind CSS, Motion, Zustand
-- Express and Socket.IO server
-- Shared socket contracts and Zod validation
-- Guest profile and preferences
-- Server health endpoint and ping/pong connection check
-
-### Phase 2 — rooms and lobby
-
-- Private room creation with collision-checked six-character codes
-- Joining by room code or invitation URL
-- Server-issued guest session credentials for refresh recovery
-- Server-owned room/player membership, presence, readiness and settings
-- Host-only settings updates and kick controls
-- Host transfer after a disconnect grace period
-- Responsive lobby and three-independent-browser E2E tests
-
-### Phase 3 — authoritative game lifecycle
-
-- Framework-independent game engine with a finite state machine
-- Host-only game start, requiring two connected and ready players
-- Deterministic turn order with rotating first drawer each round
-- Built-in English word bank and custom-word support
-- Drawer-only word choices and selected-word delivery
-- Server-owned selection and drawing deadlines
-- Public game snapshots with private drawer payloads
-- Automatic turn/round progression and GAME_OVER
-- Current drawer disconnect grace and leave/removal handling
-- Three-client Socket.IO lifecycle tests and three-browser Chromium E2E
-
-Phase 3 deliberately does not include drawing canvas, stroke synchronization, chat, guessing, hints or scoring. Scores initialize to zero so later phases can extend the engine without changing its state ownership.
-
-The backend remains a single process with in-memory rooms and games. A server restart clears active rooms, sessions and games. Redis and persistent storage are intentionally deferred.
+The backend is currently a single Node.js process. Rooms, sessions, active games, drawing histories, chat and frozen results are held in memory. Restarting the backend clears them. Persistent storage, multi-instance coordination, hosting and production deployment are intentionally outside this product-completion phase.
 
 ## Technology stack
 
-- React 19, TypeScript, Vite, Tailwind CSS v4, Motion, Zustand
-- Node.js, Express 5, Socket.IO, Zod
-- pnpm workspaces
-- Vitest for unit and integration tests
-- Playwright for real-browser end-to-end tests
+| Area | Technologies |
+| --- | --- |
+| Web client | React 19, TypeScript, Vite, Tailwind CSS v4, Motion, Zustand |
+| Server | Node.js, Express 5, Socket.IO |
+| Shared contracts | TypeScript, Zod |
+| Game engine | Framework-independent TypeScript finite-state machine |
+| Tests | Vitest, real Socket.IO integration clients, Playwright |
+| Workspace | pnpm 12.29.0 monorepo |
+
+Node.js must be **22.13.0 or newer**.
 
 ## Repository structure
 
-    apps/web                 React browser application
-    apps/server              Express, Socket.IO, rooms and game session service
-    packages/contracts      Shared event types and Zod schemas
-    packages/game-engine    Framework-independent game rules and state machine
-    docs                     Architecture and socket event documentation
+```text
+apps/
+  web/                  React application, pages, stores and browser services
+  server/               Express, Socket.IO handlers and session managers
+packages/
+  contracts/            Shared event types, Zod schemas and acknowledgements
+  game-engine/          Game state, transitions, turns, scoring and deadlines
+docs/
+  architecture.md
+  socket-events.md
+  drawing-protocol.md
+  gameplay-chat-scoring.md
+```
 
-The dependency direction is apps -> packages. Shared packages never import application code. The game engine does not depend on React, Express, Socket.IO or browser APIs.
+The dependency direction is `apps -> packages`. Shared packages do not import application code. The game engine does not depend on React, Express, Socket.IO or browser APIs.
 
-## Prerequisites
+## Local setup
 
-- Node.js 22.13 or newer
-- pnpm 12.29.0
-- Git
-- VS Code (recommended)
+Prerequisites: Node.js 22.13+, Corepack, pnpm 12.29.0 and Git.
 
-## Installation
+From the repository root:
 
-From the repository root in Windows PowerShell:
+```bash
+corepack enable
+corepack prepare pnpm@12.29.0 --activate
+pnpm install --frozen-lockfile
+```
 
-    corepack enable
-    corepack prepare pnpm@12.29.0 --activate
-    pnpm install
-    Copy-Item .env.example .env
+Copy the example environment file to the repository root:
 
-Use pnpm install --frozen-lockfile after dependencies have been resolved and committed.
+**Windows PowerShell**
+```powershell
+Copy-Item .env.example .env
+```
 
-## Environment variables
+**macOS / Linux**
+```bash
+cp .env.example .env
+```
 
-Copy .env.example to .env in the repository root.
+### Environment variables
 
-| Variable | Default | Description |
+| Variable | Default | Purpose |
 | --- | --- | --- |
-| PORT | 3001 | HTTP and Socket.IO server port |
-| HOST | 0.0.0.0 | Backend bind address; required for phones and other devices to reach the host over a private LAN |
-| CLIENT_ORIGIN | http://localhost:5173 | Browser origin allowed by HTTP and Socket.IO CORS |
-| VITE_SERVER_URL | http://127.0.0.1:3001 | Backend URL used by the browser socket service; loopback is rewritten to the page's LAN host for phone testing |
-| GAME_WORD_SELECTION_MS | 15000 | Server word-selection deadline in milliseconds |
-| GAME_ROUND_RESULTS_MS | 3000 | Server transition delay after each drawing turn |
-| GAME_DRAWER_RECONNECT_GRACE_MS | 5000 | Grace period before a disconnected drawer is skipped |
-| GAME_DRAWING_DURATION_OVERRIDE_MS | 0 | Optional test override; zero uses each room's drawingTime |
+| `PORT` | `3001` | HTTP and Socket.IO port |
+| `HOST` | `0.0.0.0` | Bind address; lets other devices on the local network reach the server |
+| `CLIENT_ORIGIN` | `http://localhost:5173` | Allowed web-client origin |
+| `VITE_SERVER_URL` | `http://127.0.0.1:3001` | Server URL used by the browser socket client |
+| `GAME_WORD_SELECTION_MS` | `15000` | Word-selection deadline in milliseconds |
+| `GAME_ROUND_RESULTS_MS` | `3000` | Delay before the next turn |
+| `GAME_DRAWER_RECONNECT_GRACE_MS` | `5000` | Time allowed for a disconnected drawer to reconnect |
+| `GAME_DRAWING_DURATION_OVERRIDE_MS` | `0` | Optional server-side test override; zero uses the room's drawing-time setting |
 
-Do not commit .env or place credentials in VITE_ variables. These game timing values are server configuration, not values supplied by clients.
+Do not commit `.env` or put private credentials in `VITE_*` variables. Vite variables are exposed to the browser. Game timing and authorization decisions remain server-owned.
 
-## Run the application
+### Start the application
 
-Start both applications from the repository root:
+Start the web client and server together:
 
-    pnpm dev
+```bash
+pnpm dev
+```
 
-Or start them separately in two PowerShell terminals:
+Or use separate terminals:
 
-Terminal 1 — backend:
+```bash
+# Terminal 1 — server
+pnpm dev:server
 
-    pnpm dev:server
+# Terminal 2 — web client
+pnpm dev:web
+```
 
-Terminal 2 — frontend:
+Open [http://localhost:5173](http://localhost:5173). The server health check is [http://127.0.0.1:3001/health](http://127.0.0.1:3001/health); it should return JSON containing `"status": "ok"`.
 
-    pnpm dev:web
+### Local-network phone testing
 
-Open http://localhost:5173. Confirm the backend is running by opening http://127.0.0.1:3001/health; it must return JSON with `"status": "ok"`. If it does not, the frontend can load but room creation cannot work: start both services with `pnpm dev`, or start the backend in a second terminal with `pnpm dev:server`.
+For a phone on the same Wi-Fi network:
 
-For a phone on the same Wi-Fi network, keep `HOST=0.0.0.0` in the repository-root `.env`, open Vite using the computer's LAN IP (for example, `http://192.168.x.x:5173`), and allow inbound TCP traffic to ports 5173 and 3001 in the computer's firewall. The backend accepts private-LAN browser origins in development only.
+1. Keep `HOST=0.0.0.0` in the repository-root `.env`.
+2. Open Vite on the computer's LAN address, for example `http://192.168.x.x:5173`.
+3. Allow inbound TCP traffic to ports 5173 and 3001 in the computer firewall.
+4. Confirm the phone and computer are on the same network.
 
-## How rooms and games work
+The server's private-LAN origin allowance is for development only. This setup does not replace HTTPS or production-origin configuration.
 
-1. Enter a nickname and select an avatar on the home page.
-2. Create a room or join using a six-character room code/invitation URL.
-3. Players set themselves ready. The host starts only when at least two connected members are ready.
-4. The server freezes the room settings and player order for the game.
-5. The assigned drawer receives private word choices. Other clients only receive the public state.
-6. The drawer chooses one candidate; the server validates identity, phase, candidate and state version.
-7. The server starts the drawing deadline and sends the word only to the drawer.
-8. When drawing time expires, the server ends the drawing phase, enters round results, and advances to the next turn. The selected word remains private in this phase.
-9. The first drawer rotates by one position each new round. The game ends after every eligible turn in all configured rounds.
+## Room and gameplay flow
 
-The game page now hosts the Phase 4.2 interactive drawing board. The current drawer gets a private word, pointer-driven brush/eraser input and toolbar; other players receive the accepted drawing over the same socket. The frontend uses normalized vector strokes, ordered acknowledgements, replayable snapshots and a high-DPI two-layer canvas. Chat, guessing, hints and scoring remain later work.
+1. A player chooses a nickname and illustrated avatar, then creates a room or joins with a room code / invite URL.
+2. Each connected player marks themselves ready. Only the host can start, and at least two connected players must be ready.
+3. Room settings and the match's initial player order are captured by the server.
+4. The assigned drawer receives private word choices. The other players receive only the public game snapshot.
+5. The drawer chooses one candidate. The server validates player identity, phase, candidate and state version before starting the drawing deadline.
+6. The selected word is sent only to the drawer. Other players see the masked word and synchronized drawing.
+7. Chat guesses are classified by the server. Correct answers are not echoed as raw chat text; the server sends a correct-guess event and awards points to the guesser and drawer.
+8. The server ends the turn when the deadline expires or all eligible connected guessers have answered. It publishes a round summary and advances the next turn.
+9. Drawer order rotates between rounds. When all configured turns finish, the server freezes final results and broadcasts `GAME_OVER`.
 
-## Game state and privacy
+## Drawing protocol
 
-The authoritative engine lives in packages/game-engine and has no transport or browser dependencies. The server's GameSessionManager coordinates it with the existing RoomManager and Socket.IO delivery.
+The browser sends normalized coordinates and vector operations. The server checks the current room member, game ID, game state version, drawer identity, phase, deadline, payload limits and rate limits before assigning an authoritative sequence number and broadcasting an accepted operation.
 
-Public GameSnapshot payloads contain phase, round/turn, drawer ID, player order, zero-initialized scores, state version, deadlines and a masked word length where appropriate. They never contain the selected secret word or unselected candidates. Room snapshots and settings-update events are personalized: only the current host receives customWords; guests receive an empty customWords array.
+The existing drawing protocol supports:
 
-Only the current drawer's socket receives game:word:options during WORD_SELECTION and game:word:private during DRAWING. The game action acknowledgement, game:snapshot, phase/turn events, round events and final event remain public-only and secret-free. Phase 3 keeps the selected word private through ROUND_RESULTS and GAME_OVER; reveal behavior can be deliberately added in a later phase.
+- Brush and eraser strokes.
+- Pointer input and touch-friendly controls.
+- Ordered stroke start, point-batch and stroke-end operations.
+- A bounded point count, bounded batches and payload validation.
+- Undo of the latest completed stroke and clear with a non-undoable history barrier.
+- Server snapshots, operation replay, late-join recovery and reconnect recovery.
+- Drawer-only authorization; observers cannot alter the shared board.
 
-The phase machine is WAITING -> WORD_SELECTION -> DRAWING -> ROUND_RESULTS -> WORD_SELECTION, ending at GAME_OVER. Turn numbers are one-based positions in the current round order. The first drawer rotates by one position each new round. COMBINATION alternates Normal and Hidden policy by turn: odd turns Normal, even turns Hidden. Actual hint revelation remains a later phase.
+See [docs/drawing-protocol.md](docs/drawing-protocol.md) for event payloads, limits, ordering and recovery rules. The browser implementation is under `apps/web/src/features/drawing`.
 
-Word selection defaults to 15 seconds and auto-selects an assigned candidate when no choice arrives. Drawing uses the room's configured drawingTime. Round results default to 3 seconds. A disconnected drawer has a separate 5-second reconnect grace period. Deadlines are server timestamps and server timers determine progression. The browser countdown only displays time remaining.
+## Final results, Play again and Back to lobby
 
-The room and game store are process-local. Room settings are locked and new members are not admitted after a game begins. Reconnect restores an existing member to the current public game snapshot; a current drawer also receives the private word state if applicable. A backend restart clears all active sessions and games.
+The server records the match participants when a game starts: player ID, nickname, avatar and join order. It tracks each participant as active, disconnected or left. When the game ends, it freezes each participant's final score, rank, placement and participation status. The podium is rendered from this frozen server result, not reconstructed from the room's current player list.
 
-## Phase 4.1 drawing backend
+A participant who leaves during the match remains in the final standings and is labelled as having left. A disconnected participant remains visible. Reconnecting after `GAME_OVER` restores the same frozen result payload while the server process and room session remain alive.
 
-The server maintains one drawing session per active game turn. The current drawer submits normalized brush/eraser strokes and point batches through the existing Socket.IO connection. The backend validates the room member, game ID, game state version, drawer identity, phase, deadline, payload limits and rate limit before assigning a sequence and broadcasting the accepted operation.
+Only the room host can choose a shared post-game action:
 
-Undo removes the most recent completed visible stroke. Clear removes all visible strokes and creates a non-undoable history barrier. Incomplete strokes are discarded on drawer disconnect or turn end. Reconnecting members receive a per-turn history snapshot with visible strokes, ordered operations and a sequence boundary.
+**Play again**
+- Starts a new server-authoritative game in the same room.
+- Creates a new game ID and fresh game, turn, score, drawing, chat and timer state.
+- Retains the room code, settings, host and connected player sessions.
+- Resets readiness and gives the new match a fresh initial drawer.
 
-See [docs/drawing-protocol.md](docs/drawing-protocol.md) for the protocol, limits, replay model and reconnection ordering. The Phase 4.2 browser implementation lives in `apps/web/src/features/drawing` and includes a small Zustand store, pointer input hook, serialized request queue, canvas renderer, accessible tool controls and history recovery.
+**Back to lobby**
+- Ends the previous game instance and cancels its outstanding game timers.
+- Clears the previous drawing session and game state.
+- Retains the room, code, settings, host and player sessions.
+- Resets readiness and navigates every connected room member back to the lobby.
 
-## Quality checks
+Old game IDs are rejected by the new session. These room and result records are still process-local; they are not durable across a server restart.
 
-    pnpm lint
-    pnpm typecheck
-    pnpm test
-    pnpm build
+## Validation and test commands
 
-For browser tests, install Chromium once:
+Run the required checks from the repository root:
 
-    pnpm exec playwright install chromium
+```bash
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm test:e2e
+pnpm build
+```
 
-Then run:
+- `pnpm test` runs contract, game-engine, server and web unit/integration tests.
+- Server integration tests use real Socket.IO clients and an injected manual scheduler for deterministic deadline and lifecycle assertions.
+- Playwright E2E tests use actual browser contexts connected to a real local backend. Multiplayer scenarios use separate browser contexts rather than a mocked backend.
+- The chat journey checks message delivery in rendered chat logs and includes viewport checks for widths from 320px through 1920px.
+- The game reset journey exercises Play again and Back to lobby through the visible UI with two independent browser sessions.
+- The CI workflow installs Chromium, Firefox and WebKit and runs the complete E2E suite three times consecutively.
 
-    pnpm test:e2e
+### Install Playwright browser engines
 
-The multiplayer lobby test uses three separate browser contexts. The game lifecycle test uses three separate browser contexts to create/join a room, ready all players, start a two-round game, prove only one session sees word choices and the selected word each turn, observe the synchronized server-driven deadlines and transitions, and verify that all three sessions reach GAME_OVER.
+```bash
+pnpm exec playwright install --with-deps chromium firefox webkit
+```
 
-The server game integration test uses three real Socket.IO clients and an injected manual scheduler to verify host start permissions, word privacy, unauthorized/stale word choices, automatic selection timeout, drawing timeout, the full two-round rotation and final completion without relying on long wall-clock sleeps.
+Run the complete cross-browser E2E suite:
+
+```bash
+pnpm test:e2e
+```
+
+The configured projects are `chromium`, `firefox` and `webkit`. The local runner uses the same backend/frontend startup commands as CI. When a browser engine is unavailable locally, install it with the command above rather than silently skipping that project.
+
+## Mobile device checklist
+
+Browser viewport tests do not prove physical Android or iOS behaviour. On actual devices, manually verify:
+
+- Android Chrome and iOS Safari room creation/joining and reconnect behaviour.
+- Brush and eraser touch input, pointer cancellation and canvas coordinates after resize/orientation changes.
+- Drawing board behaviour at device pixel ratios above 1.
+- Chat input and keyboard opening/closing while preserving the active guess.
+- Safe-area insets, bottom controls, scrolling and accidental page movement during drawing.
+- Reconnection after a network interruption and after the phone backgrounds the browser.
+
+The physical-device checks must be recorded separately from Playwright viewport results.
+
+## Troubleshooting
+
+**The web page loads, but room creation or sockets fail.** Check that the server is running, `/health` responds, `CLIENT_ORIGIN` matches the browser origin, and `VITE_SERVER_URL` points to the server.
+
+**A phone cannot connect.** Use the computer's LAN IP rather than `localhost`, keep `HOST=0.0.0.0`, verify both devices share Wi-Fi and allow the server ports through the firewall.
+
+**A player sees a reconnecting state.** Keep the backend running and allow the Socket.IO reconnect process to complete. Session and game state are in memory and are lost on server restart.
+
+**The drawing canvas says it is restoring.** Wait for the authoritative drawing history to load. If the drawing status becomes an error, use the board's retry-sync control. Only the current drawer can submit strokes.
+
+**Playwright cannot launch a browser.** Install all configured engines with `pnpm exec playwright install --with-deps chromium firefox webkit`.
 
 ## Documentation
 
-- docs/architecture.md — workspace boundaries, authoritative game session and phase transitions
-- docs/socket-events.md — shared typed room, game and drawing event contracts
-- docs/drawing-protocol.md — Phase 4.1 drawing protocol, operation semantics, limits and recovery
+- [docs/architecture.md](docs/architecture.md) — workspace boundaries, authoritative game session and phase transitions.
+- [docs/socket-events.md](docs/socket-events.md) — shared typed room, game, chat and drawing event contracts.
+- [docs/drawing-protocol.md](docs/drawing-protocol.md) — drawing protocol, operation semantics, limits and recovery.
+- [docs/gameplay-chat-scoring.md](docs/gameplay-chat-scoring.md) — chat, guessing, scoring, rate limits and hints.
 
-
-## Phase 5 — chat, guessing, hints and scoring
-
-The active game now includes real-time chat and guess classification. The server compares messages against its private selected word, suppresses raw correct answers, sends close-guess feedback only to the submitting player, and awards speed-based points to correct guessers plus a fixed drawer reward.
-
-The live leaderboard is projected from authoritative game scores. Normal turns progressively reveal selected letters using the existing game scheduler; Hidden turns do not reveal letters, and Combination mode follows the existing per-turn policy. The selected word is broadcast only in the explicit round-summary event after the server has entered ROUND_RESULTS.
-
-See [docs/gameplay-chat-scoring.md](docs/gameplay-chat-scoring.md) for scoring, normalization, rate limits, hints and word-privacy rules.
-
-
-## Phase 6 — interaction and motion polish
-
-Phase 6 adds reduced-motion-aware interactions and feedback while preserving the original Phase 5 UI. It does not change the application's theme, layout, drawing protocol, Socket.IO contracts, authoritative game state or scoring. See [docs/phase-6-interaction-polish.md](docs/phase-6-interaction-polish.md) for the implementation notes.
+Hosting architecture, security hardening, production configuration, monitoring and deployment are intentionally left to the next phase.

@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,6 +16,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -25,7 +27,8 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.13.0
+          cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Lint
@@ -34,9 +37,15 @@ jobs:
         run: pnpm typecheck
       - name: Unit and integration tests
         run: pnpm test
-      - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
-      - name: Browser end-to-end tests
-        run: pnpm test:e2e
+      - name: Install Chromium, Firefox and WebKit
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - name: Run the complete cross-browser E2E suite three consecutive times
+        shell: bash
+        run: |
+          for run in 1 2 3; do
+            echo "::group::Playwright E2E run $run of 3"
+            pnpm test:e2e
+            echo "::endgroup::"
+          done
       - name: Production build
         run: pnpm build

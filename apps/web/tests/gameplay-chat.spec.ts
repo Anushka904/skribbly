@@ -1,9 +1,18 @@
 import { expect, test } from "@playwright/test";
 
-async function sendChat(page: import("@playwright/test").Page, message: string) {
+async function sendChat(
+  page: import("@playwright/test").Page,
+  message: string,
+  expectedDelivery: string | null = message,
+) {
   const input = page.getByLabel("Chat or guess");
   await input.fill(message);
   await input.press("Enter");
+  if (expectedDelivery !== null) {
+    // The server acknowledgement alone is not sufficient: wait for the actual
+    // broadcast to be reflected in this client's rendered chat log.
+    await expect(page.locator(".game-chat-panel__messages")).toContainText(expectedDelivery, { timeout: 10_000 });
+  }
 }
 
 test("three independent browsers chat, receive private close feedback, guess, score and honor Combination hints", async ({ browser }) => {
@@ -86,7 +95,7 @@ test("three independent browsers chat, receive private close feedback, guess, sc
     await expect(host.locator(".game-chat-panel__messages")).toContainText("I have no idea yet");
 
     const closeGuess = secret.slice(0, -1) + (secret.endsWith("x") ? "y" : "x");
-    await sendChat(invitee, closeGuess);
+    await sendChat(invitee, closeGuess, null);
     await expect(invitee.locator(".game-chat-feedback")).toContainText("You're very close!", { timeout: 5_000 });
     await expect(guest.locator(".game-chat-feedback")).toHaveCount(0);
 
@@ -104,10 +113,65 @@ test("three independent browsers chat, receive private close feedback, guess, sc
     await expect(invitee.getByTestId("drawing-canvas")).toBeVisible();
     await expect(invitee.locator("body")).not.toContainText(secret);
 
-    await Promise.all([
-      sendChat(guest, secret.toLocaleUpperCase("en")),
-      sendChat(invitee, secret),
-    ]);
+    // Exercise the real guesser layout at every requested responsive breakpoint.
+    // These are browser viewport checks, not claims of physical-device testing.
+    for (const width of [320, 360, 375, 390, 430, 480, 700, 701, 768, 900, 1024, 1366, 1920]) {
+      await guest.setViewportSize({ width, height: 900 });
+      await expect(guest.getByTestId("drawing-canvas")).toBeVisible();
+      const layout = await guest.evaluate(() => {
+        const chat = document.querySelector(".game-chat-panel")?.getBoundingClientRect();
+        const canvas = document.querySelector(".drawing-play-area")?.getBoundingClientRect();
+        return {
+          documentWidth: document.documentElement.scrollWidth,
+          viewportWidth: window.innerWidth,
+          chatTop: chat?.top ?? -1,
+          chatLeft: chat?.left ?? -1,
+          canvasTop: canvas?.top ?? -1,
+          canvasLeft: canvas?.left ?? -1,
+        };
+      });
+      expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
+      expect(layout.chatTop).toBeGreaterThanOrEqual(0);
+      expect(layout.canvasTop).toBeGreaterThanOrEqual(0);
+      if (width <= 700) {
+        expect(layout.chatTop).toBeLessThan(layout.canvasTop);
+      } else {
+        expect(layout.chatLeft).toBeGreaterThan(layout.canvasLeft);
+      }
+    }
+    await guest.setViewportSize({ width: 1360, height: 900 });
+
+    // The drawer keeps the canvas ahead of the disabled chat panel on phones.
+    for (const width of [320, 360, 375, 390, 430, 480, 700, 701, 768, 900, 1024, 1366, 1920]) {
+      await host.setViewportSize({ width, height: 900 });
+      const layout = await host.evaluate(() => {
+        const chat = document.querySelector(".game-chat-panel")?.getBoundingClientRect();
+        const canvas = document.querySelector(".drawing-play-area")?.getBoundingClientRect();
+        return {
+          documentWidth: document.documentElement.scrollWidth,
+          viewportWidth: window.innerWidth,
+          chatTop: chat?.top ?? -1,
+          chatLeft: chat?.left ?? -1,
+          canvasTop: canvas?.top ?? -1,
+          canvasLeft: canvas?.left ?? -1,
+        };
+      });
+      expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
+      expect(layout.chatTop).toBeGreaterThanOrEqual(0);
+      expect(layout.canvasTop).toBeGreaterThanOrEqual(0);
+      if (width <= 700) {
+        expect(layout.canvasTop).toBeLessThan(layout.chatTop);
+      } else {
+        expect(layout.chatLeft).toBeGreaterThan(layout.canvasLeft);
+      }
+    }
+    await host.setViewportSize({ width: 1360, height: 900 });
+
+    // Guesses mutate the shared game state version. Serialize these two
+    // submissions so the second client sends against the version it has received,
+    // rather than racing the first correct-guess broadcast.
+    await sendChat(guest, secret.toLocaleUpperCase("en"), "GuesserOne guessed the word!");
+    await sendChat(invitee, secret, "GuesserTwo guessed the word!");
 
     for (const page of [host, guest, invitee]) {
       await expect(page.getByTestId("game-stage")).toHaveAttribute("data-phase", "ROUND_RESULTS", { timeout: 10_000 });
@@ -131,7 +195,11 @@ test("three independent browsers chat, receive private close feedback, guess, sc
     await guest.getByTestId("word-options").getByRole("button").first().click();
     await expect(host.getByTestId("masked-word")).toBeVisible();
     const hiddenMask = (await host.getByTestId("masked-word").textContent()) ?? "";
-    await host.waitForTimeout(4_500);
+    const initialTimer = await host.locator(".game-timer").textContent();
+    await expect.poll(
+      async () => await host.locator(".game-timer").textContent(),
+      { timeout: 3_000, intervals: [100, 250, 500] },
+    ).not.toBe(initialTimer);
     await expect(host.getByTestId("masked-word")).toHaveText(hiddenMask);
     await expect(host.getByTestId("game-stage")).toHaveAttribute("data-phase", "DRAWING");
     await expect(guest.getByLabel("Chat or guess")).toBeDisabled();
