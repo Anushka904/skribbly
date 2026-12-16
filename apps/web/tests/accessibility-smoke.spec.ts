@@ -68,6 +68,9 @@ test("primary entry and lobby flows preserve accessible names, keyboard focus, c
   await expect(dialog).toBeVisible();
   const roomCode = dialog.getByLabel("Room code");
   await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  // The submit button is intentionally disabled until the code is valid.
+  // Populate it so the tab-loop test includes the complete enabled tab order.
+  await roomCode.fill("ABC234");
 
   const modalHeader = await dialog.locator(".modal__header").evaluate((element) => {
     const style = getComputedStyle(element);
