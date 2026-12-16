@@ -2,7 +2,7 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1"]);
 
 function isPrivateIpv4(hostname: string): boolean {
   const parts = hostname.split(".");
-  if (parts.length !== 4 || parts.some((part) => !/^\\d{1,3}$/.test(part))) return false;
+  if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part))) return false;
 
   const octets = parts.map(Number);
   if (octets.some((part) => part < 0 || part > 255)) return false;
@@ -36,5 +36,5 @@ export function resolveSocketServerUrl(
     serverUrl.hostname = "127.0.0.1";
   }
 
-  return serverUrl.toString().replace(/\\/$/, "");
+  return serverUrl.toString().replace(/\/$/, "");
 }
