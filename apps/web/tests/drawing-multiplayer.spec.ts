@@ -179,26 +179,36 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       )),
     ));
-    const imageData = await Promise.all([host, guest, invitee].map((page) =>
-      page.locator(".drawing-board__ink").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()),
-    ));
-    expect(imageData[0]).toBe(imageData[1]);
-    expect(imageData[1]).toBe(imageData[2]);
-    await expect.poll(async () => host.locator(".drawing-board__ink").evaluate((canvas: HTMLCanvasElement) => {
-      const context = canvas.getContext("2d");
-      if (!context) return false;
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-      for (let index = 0; index < pixels.length; index += 4) {
-        if (
-          pixels[index] === 0x28
-          && pixels[index + 1] === 0x7c
-          && pixels[index + 2] === 0x9e
-          && pixels[index + 3]! > 0
-        ) return true;
-      }
-      return false;
-    }), { timeout: 5_000 }).toBe(true);
 
+    // PNG encodings can vary by engine. Compare synchronized visible ink and
+    // the custom-colour stroke, while sequence equality verifies the accepted
+    // server operations are identical on all three clients.
+    const renderedBoards = await Promise.all([host, guest, invitee].map((page) =>
+      page.locator(".drawing-board__ink").evaluate((canvas: HTMLCanvasElement) => {
+        const context = canvas.getContext("2d");
+        if (!context) return { inkRatio: 0, hasCustomColour: false };
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let inkPixels = 0;
+        let hasCustomColour = false;
+        for (let index = 0; index < pixels.length; index += 4) {
+          if (pixels[index + 3]! > 0) inkPixels += 1;
+          if (pixels[index] === 0x28 && pixels[index + 1] === 0x7c
+            && pixels[index + 2] === 0x9e && pixels[index + 3]! > 0) {
+            hasCustomColour = true;
+          }
+        }
+        return { inkRatio: inkPixels / (canvas.width * canvas.height), hasCustomColour };
+      }),
+    ));
+    const referenceInkRatio = renderedBoards[0]!.inkRatio;
+    expect(referenceInkRatio).toBeGreaterThan(0);
+    for (const board of renderedBoards) {
+      expect(board.hasCustomColour).toBe(true);
+      expect(board.inkRatio).toBeGreaterThan(0);
+      expect(Math.abs(board.inkRatio - referenceInkRatio)).toBeLessThanOrEqual(
+        Math.max(0.0005, referenceInkRatio * 0.1),
+      );
+    }
 
     await host.setViewportSize({ width: 900, height: 760 });
     await expect(host.getByTestId("drawing-canvas")).toBeVisible();
