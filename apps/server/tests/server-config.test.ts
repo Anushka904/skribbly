@@ -39,6 +39,18 @@ describe("server network defaults", () => {
     })).toThrow(/origin only/);
   });
 
+  it("configures a bounded single-process Socket.IO connection ceiling", () => {
+    expect(loadConfig({ NODE_ENV: "test" }).socketMaxConnections).toBe(200);
+    expect(loadConfig({
+      NODE_ENV: "test",
+      SOCKET_MAX_CONNECTIONS: "75",
+    }).socketMaxConnections).toBe(75);
+    expect(() => loadConfig({
+      NODE_ENV: "test",
+      SOCKET_MAX_CONNECTIONS: "5",
+    })).toThrow(/SOCKET_MAX_CONNECTIONS/);
+  });
+
   it("still allows an explicit host override for restricted deployments and tests", () => {
     expect(loadConfig({ NODE_ENV: "test", HOST: "127.0.0.1" }).host).toBe("127.0.0.1");
   });
