@@ -70,7 +70,11 @@ describe("production HTTP readiness and socket policy", () => {
 
     const legacy = await fetch(url + "/health");
     expect(legacy.status).toBe(200);
-    expect(await legacy.json()).toEqual({ status: "ok", service: "skribbly-server" });
+    expect(await legacy.json()).toEqual({
+      status: "ok",
+      service: "skribbly-server",
+      timestamp: expect.any(Number),
+    });
 
     expect(legacy.headers.get("x-content-type-options")).toBe("nosniff");
     expect(legacy.headers.get("x-frame-options")).toBe("DENY");
