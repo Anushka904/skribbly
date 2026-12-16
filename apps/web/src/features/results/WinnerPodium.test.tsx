@@ -85,8 +85,8 @@ describe("WinnerPodium rendering", () => {
       onReturnToLobby: () => undefined,
     }));
     expect(html).toContain('data-count="3"');
-    expect(html).toContain("four");
     expect(html).toContain("Dev");
+    expect(html).toContain('data-rank="4"');
     expect(html).toContain('data-testid="game-final-roster"');
   });
 

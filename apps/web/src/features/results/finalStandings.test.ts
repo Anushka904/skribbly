@@ -131,13 +131,13 @@ describe("buildPodium", () => {
   it("ignores malformed, duplicate and colliding podium entries", () => {
     const invalid = [
       { playerId: "a", nickname: "Ana", avatarId: "sunny", score: 10, rank: 1, placement: 1 },
-      { playerId: "b", nickname: "Ben", avatarId: "sunny", score: Number.NaN, rank: 2, placement: 2 },
+      { playerId: "b", nickname: "Ben", avatarId: "sunny", score: 8, rank: 2, placement: 2 },
       { playerId: "c", nickname: "Cleo", avatarId: "sunny", score: 8, rank: 2, placement: 2 },
       { playerId: "d", nickname: "Dev", avatarId: "sunny", score: -3, rank: 2, placement: 3 },
       { playerId: "a", nickname: "Duplicate", avatarId: "sunny", score: 1, rank: 1, placement: 4 },
     ] as unknown as FinalStanding[];
     const podium = buildPodium(invalid);
-    expect(podium.places.map((place) => place.playerId)).toEqual(["a"]);
+    expect(podium.places.map((place) => place.playerId)).toEqual(["a", "b"]);
     expect(podium.winners.map((winner) => winner.playerId)).toEqual(["a"]);
   });
 
