@@ -92,7 +92,9 @@ function createOriginPolicy(
       callback(null, true);
       return;
     }
-    callback(new Error("This origin is not allowed to connect to Skribbly."));
+    const error = new Error("This origin is not allowed to connect to Skribbly.");
+    Object.assign(error, { status: 403 });
+    callback(error);
   };
 }
 
