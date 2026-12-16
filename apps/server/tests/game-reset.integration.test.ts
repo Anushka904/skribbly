@@ -266,7 +266,9 @@ describe("server-authoritative post-game reset and frozen results", () => {
     // Both guessers earn points. The third player then leaves during the match;
     // their earned score and participant record must remain in the final standings.
     const departedAfterGuessPromise = waitForSnapshot(departed, (state) =>
-      state.gameId === firstGameId && state.phase === "DRAWING" && state.stateVersion > guestDrawing.stateVersion,
+      state.gameId === firstGameId
+      && state.phase === "DRAWING"
+      && state.guessedPlayerIds.includes(guestId),
     );
     const firstRoundResultsPromise = waitForSnapshot(host, (state) =>
       state.gameId === firstGameId && state.phase === "ROUND_RESULTS" && state.stateVersion > guestDrawing.stateVersion,
