@@ -10,10 +10,11 @@ const CLIENT_ORIGIN = "https://skribbly.example";
 const applications: SkribblyApplication[] = [];
 const clients: TestSocket[] = [];
 
-async function startProductionServer(): Promise<{ application: SkribblyApplication; url: string }> {
+async function startProductionServer(maxSocketConnections = 200): Promise<{ application: SkribblyApplication; url: string }> {
   const application = createApplicationServer({
     clientOrigin: CLIENT_ORIGIN,
     production: true,
+    maxSocketConnections,
   });
   applications.push(application);
 
@@ -103,6 +104,18 @@ describe("production-style Socket.IO origin policy and in-memory restart recover
 
     const missingOrigin = makeClient(url, { transport: "websocket" });
     await expectRejected(missingOrigin);
+  });
+
+  it("rejects new connections at the configured ceiling without dropping active players", async () => {
+    const { url } = await startProductionServer(1);
+    const activeClient = makeClient(url, { origin: CLIENT_ORIGIN });
+    await connect(activeClient);
+    expect(activeClient.connected).toBe(true);
+
+    const excessClient = makeClient(url, { origin: CLIENT_ORIGIN });
+    await expectRejected(excessClient);
+
+    expect(activeClient.connected).toBe(true);
   });
 
   it("expires a saved room token when a replacement process has no in-memory session", async () => {
