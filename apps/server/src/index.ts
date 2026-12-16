@@ -9,6 +9,7 @@ const application = createApplicationServer({
   production: config.nodeEnv === "production",
   isReady: () => acceptingConnections,
   maxHttpBufferSize: config.socketMaxHttpBufferBytes,
+  maxSocketConnections: config.socketMaxConnections,
   eventRateLimits: {
     windowMs: config.socketEventWindowMs,
     maxEventsPerWindow: config.socketMaxEventsPerWindow,
