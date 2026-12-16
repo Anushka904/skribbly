@@ -329,6 +329,10 @@ export function registerSocketHandlers(
 
     socket.on("room:leave", async (acknowledgement) => {
       if (typeof acknowledgement !== "function") return;
+      if (!allowEvent(socket.id, "room:leave", rateLimits.kickPlayer)) {
+        sendFailure(acknowledgement, "RATE_LIMITED", "Too many room-leave actions. Please wait.");
+        return;
+      }
       const previous = rooms.getRoomSnapshotBySocket(socket.id);
       const player = previous?.players.find((entry) => entry.playerId === socket.data.playerId);
       const roomId = socket.data.roomId;
@@ -336,6 +340,7 @@ export function registerSocketHandlers(
 
       const result = rooms.leaveRoom(socket.id);
       if (result.ok) {
+        logEvent("info", "room.player_left", { playerId, roomId });
         if (roomId) await socket.leave(socketRoom(roomId));
         delete socket.data.playerId;
         delete socket.data.roomId;
@@ -401,6 +406,7 @@ export function registerSocketHandlers(
 
       games.onPlayerRemoved(kicked.room.roomId, kicked.targetPlayerId);
       drawingSessions.onPlayerRemoved(kicked.room.roomId, kicked.targetPlayerId);
+      logEvent("info", "room.player_kicked", { roomId: kicked.room.roomId, playerId: kicked.targetPlayerId });
       emitRoomSnapshot(io, rooms, kicked.room.roomId, kicked.room);
       io.to(socketRoom(kicked.room.roomId)).emit("room:player:left", {
         playerId: kicked.targetPlayerId,
@@ -575,6 +581,7 @@ socket.on("disconnect", (reason) => {
         drawingSessions.onPlayerRemoved(disconnected.roomId, disconnected.playerId);
         if (removed.closed) {
           drawingSessions.onRoomClosed(removed.roomId);
+          logEvent("info", "room.closed", { roomId: removed.roomId, reason: "empty" });
           io.to(socketRoom(removed.roomId)).emit("room:closed", {
             roomCode: removed.roomCode,
             reason: "The room is now empty.",
