@@ -200,6 +200,14 @@ pnpm test:e2e
 
 The configured projects are `chromium`, `firefox` and `webkit`. The local runner uses the same backend/frontend startup commands as CI. When a browser engine is unavailable locally, install it with the command above rather than silently skipping that project.
 
+## Accessibility and performance gates
+
+The browser suite includes an accessibility smoke pass for the primary entry and lobby flows. It checks named controls and links, programmatic labels for visible form fields, the dialog name, keyboard focus containment/restoration, visible keyboard focus, and a 4.5:1 text-contrast floor for modal and window title bars. These automated checks are targeted regression guards; they are not a substitute for a full WCAG 2.2 AA audit or assistive-technology review.
+
+The web production build also checks the compressed size of the initial static dependency graph. The current budgets are 300 KiB for initial JavaScript and 100 KiB for initial CSS (gzip). Lazy-loaded page chunks are kept outside the initial-load budget and remain visible in the Vite build output.
+
+Before public release, perform a keyboard-only pass through room creation, joining, lobby settings, chat, word selection, game-over actions and sharing. Also test with a screen reader (NVDA or VoiceOver), browser zoom at 200% and 400%, and forced-colours/high-contrast settings. Record any remaining issues rather than treating a passing smoke test as WCAG certification.
+
 ## Mobile device checklist
 
 Browser viewport tests do not prove physical Android or iOS behaviour. On actual devices, manually verify:
