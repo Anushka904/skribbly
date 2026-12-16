@@ -7,6 +7,9 @@ import type {
   GameChatActionResult,
   GameChatHistoryRequest,
   GameChatSendRequest,
+  GameResetActionResult,
+  GameResetMode,
+  GameResetRequest,
   ErrorPayload,
   GuestProfile,
   JoinRoomRequest,
@@ -21,6 +24,7 @@ import type {
 import { useAppStore } from "@/stores/appStore";
 import { useRoomStore } from "@/stores/roomStore";
 import { useGameStore } from "@/stores/gameStore";
+import { navigate } from "@/services/router";
 import { resolveSocketServerUrl } from "./resolveSocketServerUrl";
 
 type SkribblySocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -218,6 +222,13 @@ export function connectSocket(): SkribblySocket {
   });
   instance.on("room:player:left", (payload) => {
     useRoomStore.getState().setNotice(payload.nickname + " left the room.");
+  });
+  instance.on("game:lobby", (payload) => {
+    const currentGameId = useGameStore.getState().snapshot?.gameId;
+    if (payload.gameId !== null && currentGameId !== payload.gameId) return;
+    useGameStore.getState().clearGame();
+    useRoomStore.getState().setNotice("You're back in the lobby. Ready up when your crew is set.");
+    navigate("/room/" + payload.roomCode);
   });
   instance.on("game:snapshot", (snapshot) => {
     useGameStore.getState().setSnapshot(snapshot);
@@ -447,6 +458,32 @@ export function startGame(): Promise<GameActionResult> {
   return handleGameAction(() =>
     requireConnectedSocket().timeout(8_000).emitWithAck("game:start"),
   );
+}
+
+export async function resetGame(gameId: string, mode: GameResetMode): Promise<GameResetActionResult> {
+  const payload: GameResetRequest = { gameId, mode };
+  useGameStore.getState().setSubmitting(true);
+  useGameStore.getState().setError(null);
+  try {
+    const result = await requireConnectedSocket().timeout(8_000).emitWithAck("game:reset", payload);
+    if (!result.ok) {
+      useGameStore.getState().setError(result.error.message);
+      return result;
+    }
+    useRoomStore.getState().setSnapshot(result.room);
+    if (result.mode === "lobby") {
+      useGameStore.getState().clearGame();
+    } else if (result.snapshot) {
+      useGameStore.getState().setSnapshot(result.snapshot);
+    }
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "The game could not be reset.";
+    useGameStore.getState().setError(message);
+    return { ok: false, error: { code: "INTERNAL_ERROR", message } };
+  } finally {
+    useGameStore.getState().setSubmitting(false);
+  }
 }
 
 export function chooseGameWord(

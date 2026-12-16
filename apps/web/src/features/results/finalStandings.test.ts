@@ -1,11 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   buildFinalStandings,
   buildPodium,
-  clearFrozenStandingsForTests,
-  getFrozenStandings,
   joinNames,
   ordinal,
+  type FinalStanding,
   type StandingPlayer,
 } from "./finalStandings";
 
@@ -59,6 +58,23 @@ describe("buildFinalStandings", () => {
     expect(buildFinalStandings({ a: 1 }, [])).toEqual([]);
   });
 
+  it("rejects negative, fractional and non-finite score data", () => {
+    const standings = buildFinalStandings(
+      { a: -1, b: 1.5, c: Number.NaN, d: Number.POSITIVE_INFINITY },
+      players,
+    );
+    expect(standings).toEqual([]);
+  });
+
+  it("rejects malformed participant identity data", () => {
+    const invalid = [
+      { playerId: "", nickname: "Nobody", avatarId: "sunny", joinedAt: 1 },
+      { playerId: "x", nickname: "   ", avatarId: "sunny", joinedAt: 1 },
+      { playerId: "y", nickname: "Y", avatarId: "", joinedAt: 1 },
+    ] satisfies StandingPlayer[];
+    expect(buildFinalStandings({ x: 5, y: 6, "": 10 }, invalid)).toEqual([]);
+  });
+
   it("ignores duplicate player entries", () => {
     const standings = buildFinalStandings({ a: 1 }, [player("a", "Ana", 1), player("a", "Ana again", 2)]);
     expect(standings).toHaveLength(1);
@@ -96,6 +112,35 @@ describe("buildPodium", () => {
     expect(podium.hiddenWinnerCount).toBe(0);
   });
 
+  it("shares silver between players tied for second", () => {
+    const standings = buildFinalStandings({ a: 100, b: 80, c: 80, d: 40 }, roster);
+    const podium = buildPodium(standings);
+    expect(podium.places.map((place) => [place.nickname, place.rank, place.tier])).toEqual([
+      ["Ana", 1, "gold"],
+      ["Ben", 2, "silver"],
+      ["Cleo", 2, "silver"],
+    ]);
+  });
+
+  it("keeps a tie for third in the full standings without inventing podium places", () => {
+    const standings = buildFinalStandings({ a: 100, b: 80, c: 60, d: 60 }, roster);
+    expect(standings.map((entry) => entry.rank)).toEqual([1, 2, 3, 3]);
+    expect(buildPodium(standings).places.map((place) => place.nickname)).toEqual(["Ana", "Ben", "Cleo"]);
+  });
+
+  it("ignores malformed, duplicate and colliding podium entries", () => {
+    const invalid = [
+      { playerId: "a", nickname: "Ana", avatarId: "sunny", score: 10, rank: 1, placement: 1 },
+      { playerId: "b", nickname: "Ben", avatarId: "sunny", score: Number.NaN, rank: 2, placement: 2 },
+      { playerId: "c", nickname: "Cleo", avatarId: "sunny", score: 8, rank: 2, placement: 2 },
+      { playerId: "d", nickname: "Dev", avatarId: "sunny", score: -3, rank: 2, placement: 3 },
+      { playerId: "a", nickname: "Duplicate", avatarId: "sunny", score: 1, rank: 1, placement: 4 },
+    ] as unknown as FinalStanding[];
+    const podium = buildPodium(invalid);
+    expect(podium.places.map((place) => place.playerId)).toEqual(["a"]);
+    expect(podium.winners.map((winner) => winner.playerId)).toEqual(["a"]);
+  });
+
   it("reports winners that do not fit on a three-place podium", () => {
     const podium = buildPodium(buildFinalStandings({ a: 7, b: 7, c: 7, d: 7 }, roster));
     expect(podium.places).toHaveLength(3);
@@ -116,22 +161,5 @@ describe("formatting helpers", () => {
     expect(joinNames(["Ana"])).toBe("Ana");
     expect(joinNames(["Ana", "Ben"])).toBe("Ana and Ben");
     expect(joinNames(["Ana", "Ben", "Cleo"])).toBe("Ana, Ben and Cleo");
-  });
-});
-
-describe("getFrozenStandings", () => {
-  beforeEach(() => clearFrozenStandingsForTests());
-
-  it("keeps the first result for a finished game even if the room changes later", () => {
-    const first = getFrozenStandings("game-1", () => buildFinalStandings({ a: 5, b: 3 }, [player("a", "Ana", 1), player("b", "Ben", 2)]));
-    const later = getFrozenStandings("game-1", () => buildFinalStandings({ a: 5, b: 3 }, [player("a", "Ana", 1)]));
-    expect(later).toBe(first);
-    expect(later).toHaveLength(2);
-  });
-
-  it("does not freeze an empty result, so late data can still fill it in", () => {
-    expect(getFrozenStandings("game-2", () => [])).toEqual([]);
-    const filled = getFrozenStandings("game-2", () => buildFinalStandings({ a: 1 }, [player("a", "Ana", 1)]));
-    expect(filled).toHaveLength(1);
   });
 });

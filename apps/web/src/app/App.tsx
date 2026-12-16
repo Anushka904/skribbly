@@ -1,12 +1,13 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
-import GamePage from "@/pages/GamePage";
-import HomePage from "@/pages/HomePage";
-import LobbyPage from "@/pages/LobbyPage";
 import { navigate, usePathname } from "@/services/router";
 import { connectSocket, disconnectSocket } from "@/services/socket/socket";
 import { useGameStore } from "@/stores/gameStore";
 import { useRoomStore } from "@/stores/roomStore";
+
+const GamePage = lazy(() => import("@/pages/GamePage"));
+const HomePage = lazy(() => import("@/pages/HomePage"));
+const LobbyPage = lazy(() => import("@/pages/LobbyPage"));
 
 function RestoringRoomPage() {
   return (
@@ -39,16 +40,16 @@ export default function App() {
   }, [snapshot, pathname]);
 
   if (gameSnapshot && snapshot && gameSnapshot.roomId === snapshot.roomId && gameSnapshot.phase !== "WAITING") {
-    return <GamePage />;
+    return <Suspense fallback={<RestoringRoomPage />}><GamePage /></Suspense>;
   }
 
   if (snapshot && (!invitationCode || invitationCode === snapshot.roomCode)) {
-    return <LobbyPage />;
+    return <Suspense fallback={<RestoringRoomPage />}><LobbyPage /></Suspense>;
   }
 
   if (invitationCode && isRestoring && !snapshot) {
     return <RestoringRoomPage />;
   }
 
-  return <HomePage initialRoomCode={invitationCode} />;
+  return <Suspense fallback={<RestoringRoomPage />}><HomePage initialRoomCode={invitationCode} /></Suspense>;
 }

@@ -472,15 +472,45 @@
 }
 .game-footer .button--quiet { background: rgba(255, 255, 255, 0.7); border-color: var(--ink); }
 
-@media (max-width: 1000px) {
-  .drawing-game-layout { grid-template-columns: minmax(0, 1fr) 250px; }
+@media (min-width: 701px) and (max-width: 1000px) {
+  .drawing-game-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(230px, 0.42fr);
+    grid-template-areas:
+      "word chat"
+      "canvas chat"
+      "canvas score"
+      "players players";
+    align-items: start;
+    gap: 14px;
+  }
+  .drawing-game-main, .game-side-panel { display: contents; }
+  .drawing-word-panel { grid-area: word; margin-bottom: 0; }
+  .drawing-play-area { grid-area: canvas; min-width: 0; }
+  .game-chat-panel { grid-area: chat; min-width: 0; }
+  .game-leaderboard { grid-area: score; min-width: 0; }
+  .drawing-player-panel { grid-area: players; }
+  .drawing-player-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .game-phase-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 700px) {
   .game-header { gap: 8px; }
   .game-header__meta .connection-status { display: none; }
   .game-drawer-badge { max-width: 190px; }
-  .drawing-game-layout { grid-template-columns: minmax(0, 1fr); }
+  .drawing-game-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .drawing-game-main, .game-side-panel { display: contents; }
+  .drawing-word-panel { order: 1; }
+  .drawing-play-area { order: 3; }
+  .game-chat-panel { order: 2; }
+  .game-leaderboard { order: 4; }
+  .drawing-player-panel { order: 5; }
+  .drawing-game-layout--drawer .game-chat-panel { order: 4; }
+  .drawing-game-layout--drawer .game-leaderboard { order: 5; }
+  .drawing-game-layout--drawer .drawing-player-panel { order: 6; }
   .drawing-board { aspect-ratio: 5 / 4; max-height: none; }
   .drawing-play-area { padding: 8px 8px 10px; border-radius: 20px; }
   .drawing-play-area > .drawing-board { box-shadow: 0 0 0 6px var(--pink), 0 0 0 9px var(--ink); margin: 9px 9px 0; width: calc(100% - 18px); }
@@ -490,7 +520,7 @@
   .drawing-history-tools { margin-left: auto; }
   .drawing-player-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .drawing-player-panel__tip { display: none; }
-  .game-chat-panel__messages { min-height: 140px; max-height: 220px; }
+  .game-chat-panel__messages { min-height: 108px; max-height: 156px; }
   .game-word-options { width: 100%; flex-direction: column; }
   .game-word-options > div, .game-word-options .button { width: 100%; }
 }
@@ -537,4 +567,25 @@
   .drawing-brush-sizes { gap: 6px; }
   .drawing-history-tools button { min-width: 48px; padding: 0; font-size: 20px; }
   .drawing-history-tools button span { display: none; }
+}
+
+
+/* Keep the chat input usable above the mobile keyboard and out of device safe areas. */
+.game-shell {
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+}
+.game-chat-panel__form {
+  min-width: 0;
+}
+.game-chat-panel__form textarea {
+  scroll-margin-block: 12px;
+}
+@media (max-width: 700px) {
+  .game-chat-panel__messages {
+    min-height: 108px;
+    max-height: min(156px, 24dvh);
+  }
+  .game-chat-panel__form button {
+    flex: 0 0 48px;
+  }
 }

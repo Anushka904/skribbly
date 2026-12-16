@@ -23,6 +23,7 @@ export function WinnerPodium({ podium, selfPlayerId, reduceMotion }: WinnerPodiu
       aria-label="Podium: the top players by final score"
       className="podium"
       data-count={podium.places.length}
+      data-tied-first={podium.winners.length > 1 ? "true" : "false"}
       data-testid="winner-podium"
     >
       {podium.places.map((place) => {
