@@ -219,7 +219,7 @@ describe("server-authoritative post-game reset and frozen results", () => {
 
     const customWords = ["amber comet", "marble teapot", "sleepy kiwi"];
     const settings = await host.timeout(3_000).emitWithAck("room:settings:update", {
-      settings: { rounds: 1, customWords, customOnly: true },
+      settings: { rounds: 2, customWords, customOnly: true },
     });
     expect(settings.ok).toBe(true);
     for (const socket of [host, guest, departed]) {
@@ -310,14 +310,72 @@ describe("server-authoritative post-game reset and frozen results", () => {
     expect(secondChoose.ok).toBe(true);
     const hostDrawing = await hostDrawingPromise;
 
-    const gameOverOnHost = waitForSnapshot(host, (state) => state.gameId === firstGameId && state.phase === "GAME_OVER");
-    const gameOverOnGuest = waitForSnapshot(guest, (state) => state.gameId === firstGameId && state.phase === "GAME_OVER");
+    const firstRoundTurnTwoResultsPromise = waitForSnapshot(host, (state) =>
+      state.gameId === firstGameId && state.phase === "ROUND_RESULTS" && state.stateVersion > hostDrawing.stateVersion,
+    );
     const secondGuess = await host.timeout(3_000).emitWithAck("game:chat:send", {
       gameId: firstGameId,
       stateVersion: hostDrawing.stateVersion,
       message: secondWord,
     });
     expect(secondGuess.ok).toBe(true);
+    await firstRoundTurnTwoResultsPromise;
+
+    // Round two rotates the first drawer to the next remaining player.
+    const roundTwoFirstStatePromise = waitForSnapshot(guest, (state) =>
+      state.gameId === firstGameId && state.phase === "WORD_SELECTION" && state.roundNumber === 2 && state.drawerPlayerId === guestId,
+    );
+    const roundTwoFirstOptionsPromise = waitForWordOptions(guest);
+    scheduler.advanceBy(20);
+    const roundTwoFirstState = await roundTwoFirstStatePromise;
+    const roundTwoFirstWord = (await roundTwoFirstOptionsPromise).choices[0]!;
+    const roundTwoFirstHostDrawingPromise = waitForSnapshot(host, (state) =>
+      state.gameId === firstGameId && state.phase === "DRAWING" && state.drawerPlayerId === guestId,
+    );
+    const roundTwoFirstChoose = await guest.timeout(3_000).emitWithAck("game:word:choose", {
+      gameId: firstGameId,
+      word: roundTwoFirstWord,
+      expectedStateVersion: roundTwoFirstState.stateVersion,
+    });
+    expect(roundTwoFirstChoose.ok).toBe(true);
+    const roundTwoFirstHostDrawing = await roundTwoFirstHostDrawingPromise;
+    const roundTwoFirstResultsPromise = waitForSnapshot(host, (state) =>
+      state.gameId === firstGameId && state.phase === "ROUND_RESULTS",
+    );
+    const roundTwoFirstGuess = await host.timeout(3_000).emitWithAck("game:chat:send", {
+      gameId: firstGameId,
+      stateVersion: roundTwoFirstHostDrawing.stateVersion,
+      message: roundTwoFirstWord,
+    });
+    expect(roundTwoFirstGuess.ok).toBe(true);
+    await roundTwoFirstResultsPromise;
+
+    const roundTwoSecondStatePromise = waitForSnapshot(host, (state) =>
+      state.gameId === firstGameId && state.phase === "WORD_SELECTION" && state.roundNumber === 2 && state.drawerPlayerId === hostId,
+    );
+    const roundTwoSecondOptionsPromise = waitForWordOptions(host);
+    scheduler.advanceBy(20);
+    const roundTwoSecondState = await roundTwoSecondStatePromise;
+    const roundTwoSecondWord = (await roundTwoSecondOptionsPromise).choices[0]!;
+    const roundTwoSecondGuestDrawingPromise = waitForSnapshot(guest, (state) =>
+      state.gameId === firstGameId && state.phase === "DRAWING" && state.drawerPlayerId === hostId,
+    );
+    const roundTwoSecondChoose = await host.timeout(3_000).emitWithAck("game:word:choose", {
+      gameId: firstGameId,
+      word: roundTwoSecondWord,
+      expectedStateVersion: roundTwoSecondState.stateVersion,
+    });
+    expect(roundTwoSecondChoose.ok).toBe(true);
+    const roundTwoSecondGuestDrawing = await roundTwoSecondGuestDrawingPromise;
+
+    const gameOverOnHost = waitForSnapshot(host, (state) => state.gameId === firstGameId && state.phase === "GAME_OVER");
+    const gameOverOnGuest = waitForSnapshot(guest, (state) => state.gameId === firstGameId && state.phase === "GAME_OVER");
+    const roundTwoSecondGuess = await guest.timeout(3_000).emitWithAck("game:chat:send", {
+      gameId: firstGameId,
+      stateVersion: roundTwoSecondGuestDrawing.stateVersion,
+      message: roundTwoSecondWord,
+    });
+    expect(roundTwoSecondGuess.ok).toBe(true);
     scheduler.advanceBy(20);
     const [finalHost, finalGuest] = await Promise.all([gameOverOnHost, gameOverOnGuest]);
     expect(scheduler.pendingCount).toBe(0);
@@ -462,8 +520,8 @@ describe("server-authoritative post-game reset and frozen results", () => {
     });
     expect(rematchSecondChosen.ok).toBe(true);
     const rematchHostDrawing = await rematchHostDrawingPromise;
-    const rematchGameOverPromise = waitForSnapshot(host, (state) =>
-      state.gameId === rematchId && state.phase === "GAME_OVER",
+    const rematchRoundOneSecondResultsPromise = waitForSnapshot(host, (state) =>
+      state.gameId === rematchId && state.phase === "ROUND_RESULTS",
     );
     const rematchGuessTwo = await host.timeout(3_000).emitWithAck("game:chat:send", {
       gameId: rematchId,
@@ -471,8 +529,67 @@ describe("server-authoritative post-game reset and frozen results", () => {
       message: rematchSecondWord,
     });
     expect(rematchGuessTwo.ok).toBe(true);
+    await rematchRoundOneSecondResultsPromise;
+
+    const rematchRoundTwoFirstStatePromise = waitForSnapshot(restoredGuest, (state) =>
+      state.gameId === rematchId && state.phase === "WORD_SELECTION" && state.roundNumber === 2 && state.drawerPlayerId === guestId,
+    );
+    const rematchRoundTwoFirstOptionsPromise = waitForWordOptions(restoredGuest);
     scheduler.advanceBy(20);
-    await rematchGameOverPromise;
+    const rematchRoundTwoFirstState = await rematchRoundTwoFirstStatePromise;
+    const rematchRoundTwoFirstWord = (await rematchRoundTwoFirstOptionsPromise).choices[0]!;
+    const rematchRoundTwoFirstHostDrawingPromise = waitForSnapshot(host, (state) =>
+      state.gameId === rematchId && state.phase === "DRAWING" && state.drawerPlayerId === guestId,
+    );
+    const rematchRoundTwoFirstChoose = await restoredGuest.timeout(3_000).emitWithAck("game:word:choose", {
+      gameId: rematchId,
+      word: rematchRoundTwoFirstWord,
+      expectedStateVersion: rematchRoundTwoFirstState.stateVersion,
+    });
+    expect(rematchRoundTwoFirstChoose.ok).toBe(true);
+    const rematchRoundTwoFirstHostDrawing = await rematchRoundTwoFirstHostDrawingPromise;
+    const rematchRoundTwoFirstResultsPromise = waitForSnapshot(host, (state) =>
+      state.gameId === rematchId && state.phase === "ROUND_RESULTS",
+    );
+    const rematchRoundTwoFirstGuess = await host.timeout(3_000).emitWithAck("game:chat:send", {
+      gameId: rematchId,
+      stateVersion: rematchRoundTwoFirstHostDrawing.stateVersion,
+      message: rematchRoundTwoFirstWord,
+    });
+    expect(rematchRoundTwoFirstGuess.ok).toBe(true);
+    await rematchRoundTwoFirstResultsPromise;
+
+    const rematchRoundTwoSecondStatePromise = waitForSnapshot(host, (state) =>
+      state.gameId === rematchId && state.phase === "WORD_SELECTION" && state.roundNumber === 2 && state.drawerPlayerId === hostId,
+    );
+    const rematchRoundTwoSecondOptionsPromise = waitForWordOptions(host);
+    scheduler.advanceBy(20);
+    const rematchRoundTwoSecondState = await rematchRoundTwoSecondStatePromise;
+    const rematchRoundTwoSecondWord = (await rematchRoundTwoSecondOptionsPromise).choices[0]!;
+    const rematchRoundTwoSecondGuestDrawingPromise = waitForSnapshot(restoredGuest, (state) =>
+      state.gameId === rematchId && state.phase === "DRAWING" && state.drawerPlayerId === hostId,
+    );
+    const rematchRoundTwoSecondChoose = await host.timeout(3_000).emitWithAck("game:word:choose", {
+      gameId: rematchId,
+      word: rematchRoundTwoSecondWord,
+      expectedStateVersion: rematchRoundTwoSecondState.stateVersion,
+    });
+    expect(rematchRoundTwoSecondChoose.ok).toBe(true);
+    const rematchRoundTwoSecondGuestDrawing = await rematchRoundTwoSecondGuestDrawingPromise;
+    const rematchGameOverOnHost = waitForSnapshot(host, (state) =>
+      state.gameId === rematchId && state.phase === "GAME_OVER",
+    );
+    const rematchGameOverOnGuest = waitForSnapshot(restoredGuest, (state) =>
+      state.gameId === rematchId && state.phase === "GAME_OVER",
+    );
+    const rematchRoundTwoSecondGuess = await restoredGuest.timeout(3_000).emitWithAck("game:chat:send", {
+      gameId: rematchId,
+      stateVersion: rematchRoundTwoSecondGuestDrawing.stateVersion,
+      message: rematchRoundTwoSecondWord,
+    });
+    expect(rematchRoundTwoSecondGuess.ok).toBe(true);
+    scheduler.advanceBy(20);
+    await Promise.all([rematchGameOverOnHost, rematchGameOverOnGuest]);
     expect(scheduler.pendingCount).toBe(0);
 
     // Disconnect the guest before the host returns to lobby. The guest must restore
