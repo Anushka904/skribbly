@@ -14,6 +14,7 @@ const application = createApplicationServer({
     joinRoom: config.roomJoinRateLimit,
     setReady: config.roomReadyRateLimit,
     updateSettings: config.roomSettingsRateLimit,
+    kickPlayer: config.roomJoinRateLimit,
     gameActions: config.gameActionRateLimit,
     gameStateRequests: config.gameStateRateLimit,
     chatHistoryRequests: config.chatHistoryRateLimit,
