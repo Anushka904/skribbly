@@ -75,8 +75,12 @@ test("primary entry and lobby flows preserve accessible names, keyboard focus, c
   });
   expect(contrastRatio(modalHeader.foreground, modalHeader.background)).toBeGreaterThanOrEqual(4.5);
 
-  await roomCode.press("Shift+Tab");
+  const closeDialog = dialog.getByRole("button", { name: "Close dialog" });
+  await closeDialog.focus();
+  await page.keyboard.press("Shift+Tab");
   await expect(dialog.getByRole("button", { name: "Join room" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(closeDialog).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(roomCode).toBeFocused();
   const focusStyle = await roomCode.evaluate((element) => {
