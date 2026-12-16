@@ -44,6 +44,8 @@ jobs:
           cp -a /tmp/skribbly-redesign/skribbly-redesign/apps/web/. apps/web/
           mkdir -p docs
           mv /tmp/skribbly-redesign/skribbly-redesign/REDESIGN_README.md docs/UI-REDESIGN.md
+          # The uploaded ZIP has CRLF text files; normalize them before diff validation.
+          find apps/web docs -type f -exec sed -i 's/\r$//' {} +
           rm -rf .github/import
           rm -f .github/workflows/import-redesign-once.yml
           git diff --check
