@@ -241,6 +241,7 @@ export interface ClientToServerEvents {
 export interface ServerToClientEvents {
   pong: (payload: PongResponse) => void;
   "server:error": (payload: ErrorPayload) => void;
+  "server:restarting": (payload: { retryAfterMs: number }) => void;
   "room:snapshot": (snapshot: RoomSnapshot) => void;
   "room:player:joined": (payload: RoomPlayerEvent) => void;
   "room:player:left": (payload: RoomPlayerEvent) => void;
