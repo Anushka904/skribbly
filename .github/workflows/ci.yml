@@ -97,4 +97,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Production build
+        env:
+          SKRIBBLY_DEPLOY_TARGET: production
+          VITE_SERVER_URL: https://skribbly-api.example.com
         run: pnpm build

@@ -241,3 +241,8 @@ The physical-device checks must be recorded separately from Playwright viewport 
 - [docs/gameplay-chat-scoring.md](docs/gameplay-chat-scoring.md) — chat, guessing, scoring, rate limits and hints.
 
 Hosting architecture, security hardening, production configuration, monitoring and deployment are intentionally left to the next phase.
+
+
+## Production deployment
+
+The recommended hosting topology, single-instance state model, required production environment variables, security controls, health checks, manual release checklist, monitoring and rollback procedure are documented in [docs/deployment.md](docs/deployment.md). The Render Blueprint is configuration only; it does not create services or deploy the application.

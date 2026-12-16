@@ -215,7 +215,9 @@ export function connectSocket(): SkribblySocket {
   instance.on("room:session:expired", (payload) => {
     clearRoomSession();
     useRoomStore.getState().clearRoom();
+    useGameStore.getState().clearGame();
     useRoomStore.getState().setNotice(payload.reason);
+    navigate("/");
   });
   instance.on("room:player:joined", (payload) => {
     useRoomStore.getState().setNotice(payload.nickname + " joined the room.");
