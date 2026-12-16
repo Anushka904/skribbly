@@ -63,9 +63,9 @@ const cssBytes = await gzipTotal(initialAssets.css);
 const kib = (bytes) => (bytes / 1024).toFixed(1) + " KiB";
 
 log("Initial-load gzip budget");
-console.log("JavaScript: " + kib(jsBytes) + " / 300 KiB");
-console.log("CSS:        " + kib(cssBytes) + " / 100 KiB");
-console.log("Lazy-loaded route chunks are not included in the initial-load totals.");
+log("JavaScript: " + kib(jsBytes) + " / 300 KiB");
+log("CSS:        " + kib(cssBytes) + " / 100 KiB");
+log("Lazy-loaded route chunks are not included in the initial-load totals.");
 
 const violations = [];
 if (jsBytes > MAX_INITIAL_JS_GZIP) violations.push("Initial JavaScript exceeds 300 KiB gzip.");
