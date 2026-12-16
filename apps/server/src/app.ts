@@ -28,6 +28,8 @@ export interface ApplicationOptions {
   isReady?: () => boolean;
   production?: boolean;
   maxHttpBufferSize?: number;
+  /** Hard cap for concurrent Socket.IO clients in this single process. */
+  maxSocketConnections?: number;
 }
 
 export interface SkribblyApplication {
@@ -149,6 +151,10 @@ export function createApplicationServer(
   const production = options.production ?? false;
   const originPolicy = createOriginPolicy(clientOrigin, allowDevelopmentLanOrigins, !production);
   const isReady = options.isReady ?? (() => true);
+  const maxSocketConnections = options.maxSocketConnections ?? 200;
+  if (!Number.isSafeInteger(maxSocketConnections) || maxSocketConnections < 1) {
+    throw new Error("maxSocketConnections must be a positive integer.");
+  }
   const app = createExpressApp(clientOrigin, options.allowDevelopmentLanOrigins ?? false, {
     isReady, production: options.production ?? false,
   });
@@ -160,6 +166,13 @@ export function createApplicationServer(
     // CORS protects polling in browsers, but WebSocket upgrades need their own
     // Origin check. Production requires the configured frontend for both.
     allowRequest: (request, callback) => {
+      // Engine.IO checks this before accepting a new client. The cap bounds
+      // per-process room, session and rate-limit state on the single instance.
+      if (io.engine.clientsCount >= maxSocketConnections) {
+        log("warn", "socket.capacity.rejected", { maxSocketConnections });
+        callback(new Error("Skribbly is at capacity. Please retry shortly."), false);
+        return;
+      }
       const origin = request.headers.origin;
       originPolicy(origin, (error, allowed) => {
         callback(error ? error.message : null, !error && allowed === true);
