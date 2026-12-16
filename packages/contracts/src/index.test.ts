@@ -5,6 +5,8 @@ import {
   roomSettingsSchema,
   roomSnapshotSchema,
   gameSnapshotSchema,
+  gameFinalStandingSchema,
+  gameResetRequestSchema,
   gameChatSendRequestSchema,
   gameChatHistoryRequestSchema,
 } from "./index.js";
@@ -87,6 +89,68 @@ describe("shared socket contracts", () => {
     expect(gameSnapshotSchema.safeParse({
       ...publicSnapshot,
       revealedWord: "amber comet",
+    }).success).toBe(false);
+  });
+
+  it("validates frozen match standings and participation status", () => {
+    const valid = {
+      playerId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      nickname: "Doodle",
+      avatarId: "sunny",
+      joinedAt: 1_765_000_000_000,
+      score: 200,
+      rank: 1,
+      placement: 1,
+      participationStatus: "left",
+    };
+    expect(gameFinalStandingSchema.safeParse(valid).success).toBe(true);
+    expect(gameFinalStandingSchema.safeParse({ ...valid, score: -1 }).success).toBe(false);
+    expect(gameFinalStandingSchema.safeParse({ ...valid, participationStatus: "removed" }).success).toBe(false);
+    expect(gameFinalStandingSchema.safeParse({ ...valid, unknown: true }).success).toBe(false);
+  });
+
+  it("validates explicit host reset modes and game identity", () => {
+    const gameId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    expect(gameResetRequestSchema.safeParse({ gameId, mode: "rematch" }).success).toBe(true);
+    expect(gameResetRequestSchema.safeParse({ gameId, mode: "lobby" }).success).toBe(true);
+    expect(gameResetRequestSchema.safeParse({ gameId, mode: "restart" }).success).toBe(false);
+    expect(gameResetRequestSchema.safeParse({ gameId: "invalid", mode: "lobby" }).success).toBe(false);
+    expect(gameResetRequestSchema.safeParse({ gameId, mode: "lobby", force: true }).success).toBe(false);
+  });
+
+  it("allows frozen standings on public snapshots without exposing optional private data", () => {
+    const publicSnapshot = {
+      gameId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      roomId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      phase: "GAME_OVER" as const,
+      roundNumber: 1,
+      totalRounds: 1,
+      turnNumber: 2,
+      drawerPlayerId: null,
+      phaseStartedAt: 1_765_000_000_000,
+      phaseEndsAt: null,
+      stateVersion: 9,
+      playerOrder: ["cccccccc-cccc-4ccc-8ccc-cccccccccccc"],
+      scores: { "cccccccc-cccc-4ccc-8ccc-cccccccccccc": 200 },
+      guessedPlayerIds: [],
+      wordLength: null,
+      maskedWord: null,
+      turnMode: null,
+      finalStandings: [{
+        playerId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        nickname: "Doodle",
+        avatarId: "sunny",
+        joinedAt: 1_765_000_000_000,
+        score: 200,
+        rank: 1,
+        placement: 1,
+        participationStatus: "active" as const,
+      }],
+    };
+    expect(gameSnapshotSchema.safeParse(publicSnapshot).success).toBe(true);
+    expect(gameSnapshotSchema.safeParse({
+      ...publicSnapshot,
+      finalStandings: [{ ...publicSnapshot.finalStandings[0], score: -1 }],
     }).success).toBe(false);
   });
 

@@ -4,6 +4,7 @@ import type {
   ErrorPayload,
   GameActionAcknowledgement,
   GameChatActionAcknowledgement,
+  GameResetActionAcknowledgement,
   RoomActionResult,
   RoomErrorCode,
   RoomSnapshot,
@@ -13,6 +14,7 @@ import {
   chooseGameWordRequestSchema,
   gameChatHistoryRequestSchema,
   gameChatSendRequestSchema,
+  gameResetRequestSchema,
   createRoomRequestSchema,
   joinRoomRequestSchema,
   kickPlayerRequestSchema,
@@ -178,6 +180,11 @@ export function registerSocketHandlers(
           status: "connected",
         });
         games.onPlayerReconnected(resumed.roomId, resumed.playerId, socket.id);
+        if (!rooms.isGameActive(resumed.roomId)) {
+          // A player may have been offline when the host returned the room to lobby.
+          // Clear any stale local GAME_OVER snapshot on their next session restore.
+          socket.emit("game:lobby", { gameId: null, roomCode: resumed.roomCode });
+        }
         drawingSessions.onPlayerReconnected(resumed.roomId, resumed.playerId, socket.id);
       }
     }
@@ -350,6 +357,38 @@ export function registerSocketHandlers(
       if (typeof acknowledgement !== "function") return;
       const result = games.startGame(socket.id);
       if (!result.ok) socket.emit("game:error", result.error);
+      acknowledgement(result);
+    });
+
+    socket.on("game:reset", (payload, acknowledgement: GameResetActionAcknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const parsed = gameResetRequestSchema.safeParse(payload);
+      if (!parsed.success) {
+        acknowledgement({
+          ok: false,
+          error: {
+            code: "INVALID_PAYLOAD",
+            message: parsed.error.issues[0]?.message ?? "The game reset request is invalid.",
+          },
+        });
+        return;
+      }
+
+      const result = games.resetGame(socket.id, parsed.data);
+      if (!result.ok) {
+        socket.emit("game:error", result.error);
+        acknowledgement(result);
+        return;
+      }
+
+      emitRoomSnapshot(io, rooms, result.room.roomId, result.room);
+      if (result.mode === "lobby") {
+        drawingSessions.onGameReset(result.room.roomId, parsed.data.gameId);
+        io.to(socketRoom(result.room.roomId)).emit("game:lobby", {
+          gameId: parsed.data.gameId,
+          roomCode: result.room.roomCode,
+        });
+      }
       acknowledgement(result);
     });
 

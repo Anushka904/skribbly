@@ -595,6 +595,13 @@ export class DrawingSessionManager {
     return { ok: true, sequence: history.sequence, history };
   }
 
+  onGameReset(roomId: string, gameId: string): void {
+    const session = this.sessions.get(roomId);
+    if (!session || session.gameId !== gameId) return;
+    this.cancelActiveStroke(roomId, session, "turn-ended");
+    this.sessions.delete(roomId);
+  }
+
   onRoomClosed(roomId: string, playerIds: readonly string[] = []): void {
     this.sessions.delete(roomId);
     for (const playerId of playerIds) this.rateLimiter.remove(playerId);

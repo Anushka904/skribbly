@@ -403,6 +403,13 @@ export class RoomManager {
     return player?.socketId ?? null;
   }
 
+  resetReady(roomId: string): RoomSnapshot | null {
+    const room = this.rooms.get(roomId);
+    if (!room) return null;
+    for (const player of room.players) player.ready = false;
+    return this.toSnapshot(room);
+  }
+
   setGameActive(roomId: string, active: boolean): boolean {
     const room = this.rooms.get(roomId);
     if (!room) return false;
