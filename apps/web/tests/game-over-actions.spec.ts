@@ -106,9 +106,11 @@ test("host can play again and return every client to the same lobby", async ({ b
       await expect(page.getByTestId("player-list")).toContainText("LobbyHost");
       await expect(page.getByTestId("player-list")).toContainText("LobbyGuest");
       await expect(page.getByRole("button", { name: "I'm ready!" })).toBeVisible();
-      await expect(page.getByTestId("start-game")).toBeDisabled();
       await expect(page.getByTestId("game-stage")).toHaveCount(0);
     }
+    // Start is a host-only control, not a disabled control on guest clients.
+    await expect(host.getByTestId("start-game")).toBeDisabled();
+    await expect(guest.getByTestId("start-game")).toHaveCount(0);
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
   }
