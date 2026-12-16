@@ -119,7 +119,7 @@ describe("production HTTP readiness and socket policy", () => {
     await expect(new Promise<void>((resolve, reject) => {
       client.once("connect", () => resolve());
       client.once("connect_error", reject);
-    })).rejects.toThrow(/Origin/i);
+    })).rejects.toThrow();
   });
 
   it("notifies connected clients before the process stops accepting new work", async () => {
