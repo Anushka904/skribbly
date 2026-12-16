@@ -7,7 +7,7 @@ dotenv.config({ path: fileURLToPath(new URL("../../../../.env", import.meta.url)
 const serverEnvironmentSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
-  HOST: z.string().min(1).default("127.0.0.1"),
+  HOST: z.string().min(1).default("0.0.0.0"),
   CLIENT_ORIGIN: z.string().url().default("http://localhost:5173"),
   GAME_WORD_SELECTION_MS: z.coerce.number().int().min(1_000).max(60_000).default(15_000),
   GAME_ROUND_RESULTS_MS: z.coerce.number().int().min(100).max(15_000).default(3_000),

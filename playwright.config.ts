@@ -21,7 +21,7 @@ export default defineConfig({
       reuseExistingServer: !isCI,
       timeout: 60_000,
       env: {
-        HOST: "127.0.0.1",
+        HOST: "0.0.0.0",
         PORT: "3001",
         CLIENT_ORIGIN: "http://127.0.0.1:5173",
         GAME_WORD_SELECTION_MS: "5000",

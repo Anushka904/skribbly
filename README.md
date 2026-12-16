@@ -83,9 +83,9 @@ Copy .env.example to .env in the repository root.
 | Variable | Default | Description |
 | --- | --- | --- |
 | PORT | 3001 | HTTP and Socket.IO server port |
-| HOST | 127.0.0.1 | Backend bind address |
+| HOST | 0.0.0.0 | Backend bind address; required for phones and other devices to reach the host over a private LAN |
 | CLIENT_ORIGIN | http://localhost:5173 | Browser origin allowed by HTTP and Socket.IO CORS |
-| VITE_SERVER_URL | http://localhost:3001 | Backend URL used by the browser socket service |
+| VITE_SERVER_URL | http://127.0.0.1:3001 | Backend URL used by the browser socket service; loopback is rewritten to the page's LAN host for phone testing |
 | GAME_WORD_SELECTION_MS | 15000 | Server word-selection deadline in milliseconds |
 | GAME_ROUND_RESULTS_MS | 3000 | Server transition delay after each drawing turn |
 | GAME_DRAWER_RECONNECT_GRACE_MS | 5000 | Grace period before a disconnected drawer is skipped |
@@ -109,7 +109,9 @@ Terminal 2 — frontend:
 
     pnpm dev:web
 
-Open http://localhost:5173. The API health endpoint is http://localhost:3001/health.
+Open http://localhost:5173. Confirm the backend is running by opening http://127.0.0.1:3001/health; it must return JSON with `"status": "ok"`. If it does not, the frontend can load but room creation cannot work: start both services with `pnpm dev`, or start the backend in a second terminal with `pnpm dev:server`.
+
+For a phone on the same Wi-Fi network, keep `HOST=0.0.0.0` in the repository-root `.env`, open Vite using the computer's LAN IP (for example, `http://192.168.x.x:5173`), and allow inbound TCP traffic to ports 5173 and 3001 in the computer's firewall. The backend accepts private-LAN browser origins in development only.
 
 ## How rooms and games work
 

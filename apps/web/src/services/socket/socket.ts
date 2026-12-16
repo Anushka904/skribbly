@@ -69,6 +69,31 @@ function createPingNonce(): string {
   return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
 }
 
+async function describeConnectionFailure(error: Error): Promise<string> {
+  const serverOrigin = new URL(getServerUrl()).origin;
+  const healthUrl = new URL("/health", serverOrigin).toString();
+
+  try {
+    const response = await fetch(healthUrl, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(3_500),
+    });
+    if (!response.ok) {
+      return `The backend at ${serverOrigin} returned HTTP ${response.status} from /health. Socket.IO reported: ${error.message}.`;
+    }
+
+    const health = await response.json() as { status?: unknown; service?: unknown };
+    if (health.status !== "ok" || health.service !== "skribbly-server") {
+      return `The endpoint at ${serverOrigin} responded, but it is not a healthy Skribbly backend. Check the backend process and PORT setting.`;
+    }
+
+    return `The backend health check succeeded at ${serverOrigin}, but the Socket.IO handshake failed (${error.message}). Check the /socket.io/ endpoint, allowed origin and any proxy/firewall rules.`;
+  } catch (probeError) {
+    const detail = probeError instanceof Error ? probeError.message : "network request failed";
+    return `Cannot verify the backend at ${serverOrigin}/health (network or CORS failure: ${detail}). Start both applications with "pnpm dev", or start the backend with "pnpm dev:server". Socket.IO reported: ${error.message}.`;
+  }
+}
+
 export function connectSocket(): SkribblySocket {
   if (socket) {
     if (!socket.connected && !socket.active) socket.connect();
@@ -120,10 +145,24 @@ export function connectSocket(): SkribblySocket {
     );
   };
 
+  let connectionDiagnostic: Promise<string> | null = null;
   const handleConnectError = (error: Error) => {
     const currentStore = useAppStore.getState();
     currentStore.setConnectionStatus("error");
-    currentStore.setConnectionError(error.message);
+    currentStore.setConnectionError("Socket.IO connection failed: " + error.message + ". Checking the backend...");
+    console.warn("[socket] Connection attempt failed", {
+      serverOrigin: new URL(getServerUrl()).origin,
+      errorName: error.name,
+      errorMessage: error.message,
+    });
+    connectionDiagnostic ??= describeConnectionFailure(error);
+    void connectionDiagnostic.then((diagnostic) => {
+      // A probe from an older attempt must not overwrite a newer successful connection.
+      if (socket !== instance || instance.connected) return;
+      useAppStore.getState().setConnectionError(diagnostic);
+    }).finally(() => {
+      connectionDiagnostic = null;
+    });
     if (!getRoomSessionToken()) useRoomStore.getState().setRestoring(false);
   };
 
@@ -299,17 +338,23 @@ export function getSocket(): SkribblySocket | null {
   return socket;
 }
 
-/** Manually restart the client connection after a failed initial connection. */
+/** Force a fresh connection attempt, cancelling any stale auto-reconnect cycle. */
 export function reconnectSocket(): void {
   if (!socket) {
     connectSocket();
     return;
   }
-  if (!socket.connected) {
-    useAppStore.getState().setConnectionStatus("connecting");
-    useAppStore.getState().setConnectionError(null);
-    socket.connect();
-  }
+  if (socket.connected) return;
+
+  const current = socket;
+  // Stop an outstanding Manager retry before starting a new handshake on the
+  // same singleton. This preserves listeners and the latest session token.
+  current.disconnect();
+  const store = useAppStore.getState();
+  store.setConnectionStatus("connecting");
+  store.setConnectionError(null);
+  store.setConnectionLatency(null);
+  current.connect();
 }
 
 function requireConnectedSocket(): SkribblySocket {
