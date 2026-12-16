@@ -23,7 +23,7 @@ const serverEnvironmentSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
   HOST: z.string().min(1).default("0.0.0.0"),
-  CLIENT_ORIGIN: clientOriginsSchema.default("http://localhost:5173"),
+  CLIENT_ORIGIN: clientOriginsSchema.default(["http://localhost:5173"]),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   MAX_SOCKET_CONNECTIONS: z.coerce.number().int().min(10).max(10_000).default(300),
   SOCKET_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1_000).max(300_000).default(60_000),
