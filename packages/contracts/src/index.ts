@@ -177,6 +177,7 @@ export type RoomErrorCode =
   | "INVALID_SETTINGS"
   | "SESSION_EXPIRED"
   | "REQUEST_TIMEOUT"
+  | "RATE_LIMITED"
   | "INTERNAL_ERROR";
 
 export interface RoomActionSuccess {
@@ -336,6 +337,7 @@ export type GameErrorCode =
   | "PLAYER_DISCONNECTED"
   | "GAME_NOT_FINISHED"
   | "INVALID_PAYLOAD"
+  | "RATE_LIMITED"
   | "INTERNAL_ERROR";
 
 export interface GameActionSuccess {
