@@ -31,6 +31,8 @@ import { GameSessionManager, type GameSessionManagerOptions } from "../../module
 import { RoomManager } from "../../modules/rooms/RoomManager.js";
 import { registerDrawingSocketHandlers } from "./drawingHandlers.js";
 import { registerPingHandler } from "./pingHandler.js";
+import { SocketEventRateLimiter, type SocketEventRateLimitOptions } from "../middleware/rateLimit.js";
+import { log } from "../../utils/logger.js";
 
 type SkribblyServer = Server<ClientToServerEvents, ServerToClientEvents>;
 
@@ -120,6 +122,7 @@ export interface RoomSocketOptions {
   playerReconnectGraceMs?: number;
   gameOptions?: GameSessionManagerOptions;
   drawingOptions?: DrawingSessionManagerOptions;
+  eventRateLimits?: Partial<SocketEventRateLimitOptions>;
 }
 
 export function registerSocketHandlers(
@@ -143,9 +146,20 @@ export function registerSocketHandlers(
   const drawingSessions = drawings;
   const hostTransferTimers = new Map<string, NodeJS.Timeout>();
   const playerCleanupTimers = new Map<string, NodeJS.Timeout>();
-
+  const rateLimiter = new SocketEventRateLimiter(options.eventRateLimits);
   io.on("connection", (socket) => {
-    console.info("[socket] Client connected:", socket.id);
+    socket.use(([eventName], next) => {
+      if (rateLimiter.allow(socket.id, String(eventName))) {
+        next();
+        return;
+      }
+      socket.emit("server:error", {
+        code: "RATE_LIMITED",
+        message: "You're sending actions too quickly. Please slow down and try again.",
+      } satisfies ErrorPayload);
+      next(new Error("RATE_LIMITED"));
+    });
+    log("info", "socket.connected", { socketId: socket.id });
     registerPingHandler(socket);
     registerDrawingSocketHandlers(socket, drawingSessions);
 
@@ -198,6 +212,7 @@ export function registerSocketHandlers(
       }
 
       const result = rooms.createRoom(socket.id, parsed.data.profile);
+      if (result.ok && result.room && result.playerId) log("info", "room.created", { roomId: result.room.roomId, playerId: result.playerId });
       if (!result.ok || !result.room || !result.playerId) {
         acknowledgement(result);
         return;
@@ -219,6 +234,7 @@ export function registerSocketHandlers(
       }
 
       const result = rooms.joinRoom(socket.id, parsed.data.roomCode, parsed.data.profile);
+      if (result.ok && result.room && result.playerId) log("info", "room.joined", { roomId: result.room.roomId, playerId: result.playerId });
       if (!result.ok || !result.room || !result.playerId) {
         acknowledgement(result);
         return;
@@ -278,6 +294,7 @@ export function registerSocketHandlers(
       const playerId = rooms.getPlayerIdBySocket(socket.id);
 
       const result = rooms.leaveRoom(socket.id);
+      if (result.ok && roomId && playerId) log("info", "room.left", { roomId, playerId });
       if (result.ok) {
         if (roomId) await socket.leave(socketRoom(roomId));
         delete socket.data.playerId;
@@ -356,6 +373,7 @@ export function registerSocketHandlers(
     socket.on("game:start", (acknowledgement: GameActionAcknowledgement) => {
       if (typeof acknowledgement !== "function") return;
       const result = games.startGame(socket.id);
+      if (result.ok) log("info", "game.started", { roomId: socket.data.roomId ?? null });
       if (!result.ok) socket.emit("game:error", result.error);
       acknowledgement(result);
     });
@@ -375,6 +393,7 @@ export function registerSocketHandlers(
       }
 
       const result = games.resetGame(socket.id, parsed.data);
+      if (result.ok) log("info", "game.reset", { roomId: result.room.roomId, mode: result.mode });
       if (!result.ok) {
         socket.emit("game:error", result.error);
         acknowledgement(result);
@@ -458,8 +477,9 @@ export function registerSocketHandlers(
     });
 
 socket.on("disconnect", (reason) => {
+      rateLimiter.removeSocket(socket.id);
       const disconnected = rooms.disconnectPlayer(socket.id);
-      console.info("[socket] Client disconnected:", socket.id, reason);
+      log("info", "socket.disconnected", { socketId: socket.id, reason });
       if (!disconnected) return;
 
       delete socket.data.playerId;

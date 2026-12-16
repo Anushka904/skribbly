@@ -8,11 +8,26 @@ const serverEnvironmentSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
   HOST: z.string().min(1).default("0.0.0.0"),
-  CLIENT_ORIGIN: z.string().url().default("http://localhost:5173"),
+  CLIENT_ORIGIN: z.string().url().optional(),
   GAME_WORD_SELECTION_MS: z.coerce.number().int().min(1_000).max(60_000).default(15_000),
   GAME_ROUND_RESULTS_MS: z.coerce.number().int().min(100).max(15_000).default(3_000),
   GAME_DRAWER_RECONNECT_GRACE_MS: z.coerce.number().int().min(100).max(30_000).default(5_000),
   GAME_DRAWING_DURATION_OVERRIDE_MS: z.coerce.number().int().min(0).max(180_000).default(0),
+  SOCKET_EVENT_WINDOW_MS: z.coerce.number().int().min(1_000).max(60_000).default(10_000),
+  SOCKET_MAX_EVENTS_PER_WINDOW: z.coerce.number().int().min(30).max(2_000).default(240),
+  SOCKET_ROOM_CREATE_MAX_PER_MINUTE: z.coerce.number().int().min(1).max(30).default(5),
+  SOCKET_ROOM_JOIN_MAX_PER_MINUTE: z.coerce.number().int().min(1).max(60).default(12),
+  SOCKET_CHAT_MAX_PER_WINDOW: z.coerce.number().int().min(1).max(120).default(12),
+  SOCKET_MAX_HTTP_BUFFER_BYTES: z.coerce.number().int().min(8_192).max(262_144).default(65_536),
+}).superRefine((config, context) => {
+  const clientOrigin = config.CLIENT_ORIGIN ?? "http://localhost:5173";
+  const originUrl = new URL(clientOrigin);
+  if (originUrl.pathname !== "/" || originUrl.search.length > 0 || originUrl.hash.length > 0 || originUrl.username.length > 0 || originUrl.password.length > 0) {
+    context.addIssue({ code: "custom", path: ["CLIENT_ORIGIN"], message: "CLIENT_ORIGIN must be an origin only (no path, query, fragment or credentials)." });
+  }
+  if (config.NODE_ENV === "production" && (!config.CLIENT_ORIGIN || originUrl.protocol !== "https:")) {
+    context.addIssue({ code: "custom", path: ["CLIENT_ORIGIN"], message: "Production requires CLIENT_ORIGIN to be an explicit HTTPS origin." });
+  }
 });
 
 export interface ServerConfig {
@@ -24,6 +39,12 @@ export interface ServerConfig {
   gameRoundResultsMs: number;
   gameDrawerReconnectGraceMs: number;
   gameDrawingDurationOverrideMs: number;
+  socketEventWindowMs: number;
+  socketMaxEventsPerWindow: number;
+  socketRoomCreateMaxPerMinute: number;
+  socketRoomJoinMaxPerMinute: number;
+  socketChatMaxPerWindow: number;
+  socketMaxHttpBufferBytes: number;
 }
 
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -39,10 +60,16 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): ServerConfi
     nodeEnv: result.data.NODE_ENV,
     port: result.data.PORT,
     host: result.data.HOST,
-    clientOrigin: result.data.CLIENT_ORIGIN,
+    clientOrigin: result.data.CLIENT_ORIGIN ?? "http://localhost:5173",
     gameWordSelectionMs: result.data.GAME_WORD_SELECTION_MS,
     gameRoundResultsMs: result.data.GAME_ROUND_RESULTS_MS,
     gameDrawerReconnectGraceMs: result.data.GAME_DRAWER_RECONNECT_GRACE_MS,
     gameDrawingDurationOverrideMs: result.data.GAME_DRAWING_DURATION_OVERRIDE_MS,
+    socketEventWindowMs: result.data.SOCKET_EVENT_WINDOW_MS,
+    socketMaxEventsPerWindow: result.data.SOCKET_MAX_EVENTS_PER_WINDOW,
+    socketRoomCreateMaxPerMinute: result.data.SOCKET_ROOM_CREATE_MAX_PER_MINUTE,
+    socketRoomJoinMaxPerMinute: result.data.SOCKET_ROOM_JOIN_MAX_PER_MINUTE,
+    socketChatMaxPerWindow: result.data.SOCKET_CHAT_MAX_PER_WINDOW,
+    socketMaxHttpBufferBytes: result.data.SOCKET_MAX_HTTP_BUFFER_BYTES,
   };
 }

@@ -14,6 +14,8 @@ import {
   type RoomSocketRuntime,
 } from "./socket/handlers/index.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
+import type { SocketEventRateLimitOptions } from "./socket/middleware/rateLimit.js";
+import { log } from "./utils/logger.js";
 
 export interface ApplicationOptions {
   clientOrigin?: string;
@@ -22,6 +24,10 @@ export interface ApplicationOptions {
   playerReconnectGraceMs?: number;
   gameOptions?: GameSessionManagerOptions;
   drawingOptions?: DrawingSessionManagerOptions;
+  eventRateLimits?: Partial<SocketEventRateLimitOptions>;
+  isReady?: () => boolean;
+  production?: boolean;
+  maxHttpBufferSize?: number;
 }
 
 export interface SkribblyApplication {
@@ -77,24 +83,46 @@ function createOriginPolicy(clientOrigin: string, allowDevelopmentLanOrigins: bo
   };
 }
 
+export interface ExpressAppOptions { isReady?: () => boolean; production?: boolean; }
 export function createExpressApp(
   clientOrigin: string,
   allowDevelopmentLanOrigins = false,
+  options: ExpressAppOptions = {},
 ): Express {
+  const isReady = options.isReady ?? (() => true);
+  const production = options.production ?? false;
   const app = express();
+  if (production) app.set("trust proxy", 1);
   app.disable("x-powered-by");
+  app.use((request, response, next) => {
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("X-Frame-Options", "DENY");
+    response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (production && request.secure) response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    next();
+  });
   app.use(cors({
     origin: createOriginPolicy(clientOrigin, allowDevelopmentLanOrigins),
     methods: ["GET", "POST"],
   }));
   app.use(express.json({ limit: "32kb" }));
 
-  app.get("/health", (_request, response) => {
-    response.status(200).json({
-      status: "ok",
-      service: "skribbly-server",
-      timestamp: Date.now(),
+  const liveResponse = () => ({ status: "ok", service: "skribbly-server", timestamp: Date.now() });
+  app.get("/health/live", (_request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    response.status(200).json(liveResponse());
+  });
+  app.get("/health/ready", (_request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    const ready = isReady();
+    response.status(ready ? 200 : 503).json({
+      status: ready ? "ready" : "not_ready", service: "skribbly-server", timestamp: Date.now(),
     });
+  });
+  app.get("/health", (_request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    response.status(200).json(liveResponse());
   });
 
   app.use(notFoundHandler);
@@ -107,23 +135,31 @@ export function createApplicationServer(
 ): SkribblyApplication {
   const clientOrigin = options.clientOrigin ?? "http://localhost:5173";
   const originPolicy = createOriginPolicy(clientOrigin, options.allowDevelopmentLanOrigins ?? false);
-  const app = createExpressApp(clientOrigin, options.allowDevelopmentLanOrigins ?? false);
+  const isReady = options.isReady ?? (() => true);
+  const app = createExpressApp(clientOrigin, options.allowDevelopmentLanOrigins ?? false, {
+    isReady, production: options.production ?? false,
+  });
   const httpServer = createHttpServer(app);
   const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpServer, {
     cors: { origin: originPolicy, methods: ["GET", "POST"] },
     transports: ["websocket", "polling"],
+    maxHttpBufferSize: options.maxHttpBufferSize ?? 65_536,
+  });
+  io.use((_socket, next) => {
+    if (!isReady()) {
+      next(new Error("Skribbly is shutting down and is not accepting new connections."));
+      return;
+    }
+    next();
   });
 
   // Log the Engine.IO failure stage without logging query strings (which may
   // include a session ID) or authentication payloads.
   io.engine.on("connection_error", (error) => {
     const requestUrl = new URL(error.req.url ?? "/", "http://localhost");
-    console.error("[socket] Engine.IO connection error", {
-      code: error.code,
-      message: error.message,
-      method: error.req.method,
-      path: requestUrl.pathname,
-      transport: requestUrl.searchParams.get("transport"),
+    log("warn", "socket.engine.connection_error", {
+      code: error.code, message: error.message, method: error.req.method ?? null,
+      path: requestUrl.pathname, transport: requestUrl.searchParams.get("transport"),
       origin: error.req.headers.origin ?? null,
     });
   });
@@ -137,6 +173,7 @@ export function createApplicationServer(
       : { playerReconnectGraceMs: options.playerReconnectGraceMs }),
     ...(options.gameOptions === undefined ? {} : { gameOptions: options.gameOptions }),
     ...(options.drawingOptions === undefined ? {} : { drawingOptions: options.drawingOptions }),
+    ...(options.eventRateLimits === undefined ? {} : { eventRateLimits: options.eventRateLimits }),
   });
   return {
     app,

@@ -1,44 +1,46 @@
 import { createApplicationServer } from "./app.js";
 import { loadConfig } from "./config/env.js";
-
+import { log } from "./utils/logger.js";
 const config = loadConfig();
+let acceptingConnections = true;
 const application = createApplicationServer({
   clientOrigin: config.clientOrigin,
   allowDevelopmentLanOrigins: config.nodeEnv === "development",
+  production: config.nodeEnv === "production",
+  isReady: () => acceptingConnections,
+  maxHttpBufferSize: config.socketMaxHttpBufferBytes,
+  eventRateLimits: {
+    windowMs: config.socketEventWindowMs,
+    maxEventsPerWindow: config.socketMaxEventsPerWindow,
+    roomCreateMaxPerMinute: config.socketRoomCreateMaxPerMinute,
+    roomJoinMaxPerMinute: config.socketRoomJoinMaxPerMinute,
+    chatMaxPerWindow: config.socketChatMaxPerWindow,
+  },
   gameOptions: {
     wordSelectionMs: config.gameWordSelectionMs,
     roundResultsMs: config.gameRoundResultsMs,
     drawerReconnectGraceMs: config.gameDrawerReconnectGraceMs,
-    ...(config.gameDrawingDurationOverrideMs > 0
-      ? { drawingDurationOverrideMs: config.gameDrawingDurationOverrideMs }
-      : {}),
+    ...(config.gameDrawingDurationOverrideMs > 0 ? { drawingDurationOverrideMs: config.gameDrawingDurationOverrideMs } : {}),
   },
 });
-let shuttingDown = false;
-
 application.httpServer.listen(config.port, config.host, () => {
-  console.info("[server] Skribbly API listening at http://" + config.host + ":" + config.port);
-  console.info("[server] Environment:", config.nodeEnv);
+  log("info", "server.started", { environment: config.nodeEnv, host: config.host, port: config.port, instanceCount: 1 });
 });
-
 function shutdown(signal: NodeJS.Signals): void {
-  if (shuttingDown) return;
-  shuttingDown = true;
-  console.info("[server] Received " + signal + "; closing active connections.");
-
+  if (!acceptingConnections) return;
+  acceptingConnections = false;
+  log("info", "server.shutdown.started", { signal });
   application.disposeSocketRuntime();
   const forceExit = setTimeout(() => {
-    console.error("[server] Graceful shutdown timed out.");
+    log("error", "server.shutdown.timeout", { signal });
     process.exit(1);
-  }, 10_000);
+  }, 25_000);
   forceExit.unref();
-
   application.io.close(() => {
     clearTimeout(forceExit);
-    console.info("[server] Shutdown complete.");
+    log("info", "server.shutdown.completed", { signal });
     process.exitCode = 0;
   });
 }
-
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.once("SIGINT", () => shutdown("SIGINT"));
+process.once("SIGTERM", () => shutdown("SIGTERM"));
