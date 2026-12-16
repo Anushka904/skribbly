@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { resolveSocketServerUrl } from "./resolveSocketServerUrl";
+import {
+  resolveSocketServerUrl,
+  validateProductionSocketServerUrl,
+} from "./resolveSocketServerUrl";
 
 describe("resolveSocketServerUrl", () => {
   it("uses IPv4 loopback for the default local development endpoint", () => {
@@ -18,5 +21,28 @@ describe("resolveSocketServerUrl", () => {
   it("preserves an explicitly configured non-loopback server", () => {
     expect(resolveSocketServerUrl("https://api.example.test", "localhost"))
       .toBe("https://api.example.test");
+  });
+});
+
+describe("validateProductionSocketServerUrl", () => {
+  it("accepts an explicit public HTTPS origin", () => {
+    expect(validateProductionSocketServerUrl("https://api.skribbly.example")).toBe(true);
+  });
+
+  it.each([
+    undefined,
+    "",
+    "http://api.skribbly.example",
+    "http://localhost:3001",
+    "https://localhost:3001",
+    "https://127.0.0.1:3001",
+    "https://192.168.1.20:3001",
+    "https://10.0.0.5:3001",
+    "https://172.16.0.2:3001",
+    "https://api.skribbly.example/socket.io",
+    "https://user:password@api.skribbly.example",
+    "not a URL",
+  ])("rejects unsafe or invalid production URL %s", (value) => {
+    expect(validateProductionSocketServerUrl(value)).toBe(false);
   });
 });
