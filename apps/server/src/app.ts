@@ -152,19 +152,28 @@ export function createExpressApp(
   const liveness = (_request: Request, response: Response) => {
     response.status(200).json({ status: "ok" });
   };
+  const isReady = () => !options.isShuttingDown?.();
   const readiness = (_request: Request, response: Response) => {
-    if (options.isShuttingDown?.()) {
+    if (!isReady()) {
       response.setHeader("Retry-After", "3");
       response.status(503).json({ status: "not_ready" });
       return;
     }
     response.status(200).json({ status: "ready" });
   };
+  const legacyHealth = (_request: Request, response: Response) => {
+    if (!isReady()) {
+      response.setHeader("Retry-After", "3");
+      response.status(503).json({ status: "not_ready", service: "skribbly-server" });
+      return;
+    }
+    response.status(200).json({ status: "ok", service: "skribbly-server" });
+  };
 
   app.get("/livez", liveness);
   app.get("/readyz", readiness);
-  // Retain /health for existing clients and the Phase 1 troubleshooting flow.
-  app.get("/health", readiness);
+  // Retain the exact Phase 1 response contract used by the frontend diagnostic.
+  app.get("/health", legacyHealth);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
@@ -181,15 +190,15 @@ export function createApplicationServer(
   let shuttingDown = false;
 
   const app = createExpressApp(clientOrigins, allowDevelopmentLanOrigins, {
-    nodeEnv: options.nodeEnv,
-    trustProxyHops: options.trustProxyHops,
+    ...(options.nodeEnv === undefined ? {} : { nodeEnv: options.nodeEnv }),
+    ...(options.trustProxyHops === undefined ? {} : { trustProxyHops: options.trustProxyHops }),
     isShuttingDown: () => shuttingDown,
   });
   const httpServer = createHttpServer(app);
   // Socket.IO polling can keep a request open for a heartbeat interval. These
   // limits protect HTTP parsing without imposing a short timeout on upgraded WebSockets.
   httpServer.requestTimeout = 30_000;
-  httpServer.headersTimeout = 35_000;
+  httpServer.headersTimeout = 25_000;
   httpServer.keepAliveTimeout = 65_000;
   httpServer.maxRequestsPerSocket = 10_000;
 
