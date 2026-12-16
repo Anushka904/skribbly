@@ -29,6 +29,8 @@ import {
 } from "../../modules/game/DrawingSessionManager.js";
 import { GameSessionManager, type GameSessionManagerOptions } from "../../modules/game/GameSessionManager.js";
 import { RoomManager } from "../../modules/rooms/RoomManager.js";
+import { FixedWindowRateLimiter } from "../../utils/rateLimiter.js";
+import { logEvent } from "../../utils/logger.js";
 import { registerDrawingSocketHandlers } from "./drawingHandlers.js";
 import { registerPingHandler } from "./pingHandler.js";
 
@@ -115,11 +117,36 @@ export interface RoomSocketRuntime {
   dispose: () => void;
 }
 
+export interface RoomSocketRateLimits {
+  windowMs: number;
+  createRoom: number;
+  joinRoom: number;
+  setReady: number;
+  updateSettings: number;
+  kickPlayer: number;
+  gameActions: number;
+  gameStateRequests: number;
+  chatHistoryRequests: number;
+}
+
+const DEFAULT_SOCKET_RATE_LIMITS: RoomSocketRateLimits = {
+  windowMs: 60_000,
+  createRoom: 5,
+  joinRoom: 15,
+  setReady: 30,
+  updateSettings: 30,
+  kickPlayer: 10,
+  gameActions: 30,
+  gameStateRequests: 20,
+  chatHistoryRequests: 20,
+};
+
 export interface RoomSocketOptions {
   hostReconnectGraceMs?: number;
   playerReconnectGraceMs?: number;
   gameOptions?: GameSessionManagerOptions;
   drawingOptions?: DrawingSessionManagerOptions;
+  rateLimits?: Partial<RoomSocketRateLimits>;
 }
 
 export function registerSocketHandlers(
@@ -128,6 +155,9 @@ export function registerSocketHandlers(
 ): RoomSocketRuntime {
   const hostReconnectGraceMs = options.hostReconnectGraceMs ?? 20_000;
   const playerReconnectGraceMs = options.playerReconnectGraceMs ?? 60_000;
+  const rateLimits = { ...DEFAULT_SOCKET_RATE_LIMITS, ...options.rateLimits };
+  const rateLimiter = new FixedWindowRateLimiter();
+  let disposing = false;
   const rooms = new RoomManager();
   let drawings: DrawingSessionManager | null = null;
   const games = new GameSessionManager(io, rooms, {
@@ -143,9 +173,18 @@ export function registerSocketHandlers(
   const drawingSessions = drawings;
   const hostTransferTimers = new Map<string, NodeJS.Timeout>();
   const playerCleanupTimers = new Map<string, NodeJS.Timeout>();
+  const allowEvent = (socketId: string, event: string, limit: number): boolean => {
+    const allowed = rateLimiter.allow("socket:" + socketId + ":" + event, limit, rateLimits.windowMs);
+    if (!allowed) logEvent("warn", "socket.rate_limit_exceeded", { event });
+    return allowed;
+  };
 
   io.on("connection", (socket) => {
-    console.info("[socket] Client connected:", socket.id);
+    if (disposing) {
+      socket.disconnect(true);
+      return;
+    }
+    logEvent("info", "socket.connected", { transport: socket.conn.transport.name });
     registerPingHandler(socket);
     registerDrawingSocketHandlers(socket, drawingSessions);
 
@@ -191,6 +230,10 @@ export function registerSocketHandlers(
 
     socket.on("room:create", async (payload, acknowledgement) => {
       if (typeof acknowledgement !== "function") return;
+      if (!allowEvent(socket.id, "room:create", rateLimits.createRoom)) {
+        sendFailure(acknowledgement, "RATE_LIMITED", "Too many room-creation attempts. Please wait before trying again.");
+        return;
+      }
       const parsed = createRoomRequestSchema.safeParse(payload);
       if (!parsed.success) {
         sendFailure(acknowledgement, "INVALID_PROFILE", parsed.error.issues[0]?.message ?? "Your profile is invalid.");
@@ -207,11 +250,16 @@ export function registerSocketHandlers(
       socket.data.roomId = result.room.roomId;
       await socket.join(socketRoom(result.room.roomId));
       socket.emit("room:snapshot", roomSnapshotForPlayer(result.room, result.playerId));
+      logEvent("info", "room.created", { playerId: result.playerId, roomId: result.room.roomId, playerCount: result.room.playerCount });
       acknowledgement(roomResultForPlayer(result, result.playerId));
     });
 
     socket.on("room:join", async (payload, acknowledgement) => {
       if (typeof acknowledgement !== "function") return;
+      if (!allowEvent(socket.id, "room:join", rateLimits.joinRoom)) {
+        sendFailure(acknowledgement, "RATE_LIMITED", "Too many room-join attempts. Please wait before trying again.");
+        return;
+      }
       const parsed = joinRoomRequestSchema.safeParse(payload);
       if (!parsed.success) {
         sendFailure(acknowledgement, "INVALID_PAYLOAD", parsed.error.issues[0]?.message ?? "The join request is invalid.");
@@ -228,6 +276,7 @@ export function registerSocketHandlers(
       socket.data.roomId = result.room.roomId;
       await socket.join(socketRoom(result.room.roomId));
       emitRoomSnapshot(io, rooms, result.room.roomId, result.room);
+      logEvent("info", "room.player_joined", { playerId: result.playerId, roomId: result.room.roomId, playerCount: result.room.playerCount });
       socket.to(socketRoom(result.room.roomId)).emit("room:player:joined", {
         playerId: result.playerId,
         nickname: parsed.data.profile.nickname,
@@ -237,6 +286,10 @@ export function registerSocketHandlers(
 
     socket.on("room:ready:set", (payload, acknowledgement) => {
       if (typeof acknowledgement !== "function") return;
+      if (!allowEvent(socket.id, "room:ready:set", rateLimits.setReady)) {
+        sendFailure(acknowledgement, "RATE_LIMITED", "You're changing ready status too quickly.");
+        return;
+      }
       const parsed = readyRequestSchema.safeParse(payload);
       if (!parsed.success) {
         sendFailure(acknowledgement, "INVALID_PAYLOAD", "The ready status must be true or false.");
@@ -256,6 +309,10 @@ export function registerSocketHandlers(
 
     socket.on("room:settings:update", (payload, acknowledgement) => {
       if (typeof acknowledgement !== "function") return;
+      if (!allowEvent(socket.id, "room:settings:update", rateLimits.updateSettings)) {
+        sendFailure(acknowledgement, "RATE_LIMITED", "Room settings are being changed too quickly.");
+        return;
+      }
       const parsed = updateRoomSettingsRequestSchema.safeParse(payload);
       if (!parsed.success) {
         sendFailure(acknowledgement, "INVALID_SETTINGS", parsed.error.issues[0]?.message ?? "The room settings are invalid.");
@@ -308,6 +365,10 @@ export function registerSocketHandlers(
 
     socket.on("room:player:kick", async (payload, acknowledgement) => {
       if (typeof acknowledgement !== "function") return;
+      if (!allowEvent(socket.id, "room:player:kick", rateLimits.kickPlayer)) {
+        sendFailure(acknowledgement, "RATE_LIMITED", "Too many player-management actions. Please wait.");
+        return;
+      }
       const parsed = kickPlayerRequestSchema.safeParse(payload);
       if (!parsed.success) {
         sendFailure(acknowledgement, "INVALID_PAYLOAD", "Select a valid player to remove.");
@@ -355,13 +416,23 @@ export function registerSocketHandlers(
 
     socket.on("game:start", (acknowledgement: GameActionAcknowledgement) => {
       if (typeof acknowledgement !== "function") return;
+      if (!allowEvent(socket.id, "game:start", rateLimits.gameActions)) {
+        const result = { ok: false as const, error: { code: "RATE_LIMITED" as const, message: "Too many game actions. Please wait." } };
+        acknowledgement(result);
+        return;
+      }
       const result = games.startGame(socket.id);
+      if (result.ok) logEvent("info", "game.started", { roomId: rooms.getRoomIdBySocket(socket.id), gameId: result.snapshot.gameId });
       if (!result.ok) socket.emit("game:error", result.error);
       acknowledgement(result);
     });
 
     socket.on("game:reset", (payload, acknowledgement: GameResetActionAcknowledgement) => {
       if (typeof acknowledgement !== "function") return;
+      if (!allowEvent(socket.id, "game:reset", rateLimits.gameActions)) {
+        acknowledgement({ ok: false, error: { code: "RATE_LIMITED", message: "Too many game actions. Please wait." } });
+        return;
+      }
       const parsed = gameResetRequestSchema.safeParse(payload);
       if (!parsed.success) {
         acknowledgement({
@@ -381,6 +452,7 @@ export function registerSocketHandlers(
         return;
       }
 
+      logEvent("info", "game.reset", { roomId: result.room.roomId, mode: result.mode });
       emitRoomSnapshot(io, rooms, result.room.roomId, result.room);
       if (result.mode === "lobby") {
         drawingSessions.onGameReset(result.room.roomId, parsed.data.gameId);
@@ -394,6 +466,11 @@ export function registerSocketHandlers(
 
     socket.on("game:word:choose", (payload, acknowledgement) => {
       if (typeof acknowledgement !== "function") return;
+      if (!allowEvent(socket.id, "game:word:choose", rateLimits.gameActions)) {
+        const result = { ok: false as const, error: { code: "RATE_LIMITED" as const, message: "Too many game actions. Please wait." } };
+        acknowledgement(result);
+        return;
+      }
       const parsed = chooseGameWordRequestSchema.safeParse(payload);
       if (!parsed.success) {
         const result = {
@@ -414,6 +491,11 @@ export function registerSocketHandlers(
 
     socket.on("game:state:request", (payload, acknowledgement) => {
       if (typeof acknowledgement !== "function") return;
+      if (!allowEvent(socket.id, "game:state:request", rateLimits.gameStateRequests)) {
+        const result = { ok: false as const, error: { code: "RATE_LIMITED" as const, message: "Game state is being requested too frequently." } };
+        acknowledgement(result);
+        return;
+      }
       const parsed = requestGameStateSchema.safeParse(payload);
       if (!parsed.success) {
         const result = {
@@ -446,6 +528,10 @@ export function registerSocketHandlers(
 
     socket.on("game:chat:history:request", (payload, acknowledgement: GameChatActionAcknowledgement) => {
       if (typeof acknowledgement !== "function") return;
+      if (!allowEvent(socket.id, "game:chat:history:request", rateLimits.chatHistoryRequests)) {
+        acknowledgement({ ok: false, error: { code: "GAME_CHAT_RATE_LIMITED", message: "Chat history is being requested too frequently." } });
+        return;
+      }
       const parsed = gameChatHistoryRequestSchema.safeParse(payload);
       if (!parsed.success) {
         acknowledgement({
@@ -538,6 +624,9 @@ socket.on("disconnect", (reason) => {
     gameSessionManager: games,
     drawingSessionManager: drawingSessions,
     dispose: () => {
+      if (disposing) return;
+      disposing = true;
+      rateLimiter.clear();
       games.dispose();
       drawingSessions.dispose();
       for (const timer of hostTransferTimers.values()) clearTimeout(timer);
