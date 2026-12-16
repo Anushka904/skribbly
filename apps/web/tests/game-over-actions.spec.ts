@@ -22,9 +22,13 @@ async function finishTurn(drawer: Page, guesser: Page) {
   }
 }
 
-async function finishOneRound(host: Page, guest: Page) {
+async function finishTwoRoundMatch(host: Page, guest: Page) {
+  // Two players rotate the first drawer in round two:
+  // Round 1: host, guest. Round 2: guest, host.
   await finishTurn(host, guest);
   await finishTurn(guest, host);
+  await finishTurn(guest, host);
+  await finishTurn(host, guest);
   for (const page of [host, guest]) {
     await expect(page.getByTestId("game-stage")).toHaveAttribute("data-phase", "GAME_OVER", {
       timeout: 15_000,
@@ -57,7 +61,7 @@ test("host can play again and return every client to the same lobby", async ({ b
     await guest.getByRole("dialog").getByRole("button", { name: "Join room" }).click();
     await expect(guest).toHaveURL("/room/" + roomCode);
 
-    await host.getByTestId("rounds-select").selectOption("1");
+    await host.getByTestId("rounds-select").selectOption("2");
     for (const page of [host, guest]) {
       await expect(page.getByTestId("player-list")).toContainText("LobbyHost");
       await expect(page.getByTestId("player-list")).toContainText("LobbyGuest");
@@ -67,7 +71,7 @@ test("host can play again and return every client to the same lobby", async ({ b
     await host.getByTestId("start-game").click();
     await expect(host.getByTestId("word-options")).toBeVisible({ timeout: 15_000 });
 
-    await finishOneRound(host, guest);
+    await finishTwoRoundMatch(host, guest);
     const firstGameId = await host.getByTestId("game-stage").getAttribute("data-game-id");
     expect(firstGameId).toBeTruthy();
     await expect(host.getByRole("button", { name: "Play again" })).toBeVisible();
@@ -88,7 +92,7 @@ test("host can play again and return every client to the same lobby", async ({ b
     await expect(host.getByTestId("word-options")).toBeVisible();
     await expect(guest.getByTestId("word-options")).toHaveCount(0);
 
-    await finishOneRound(host, guest);
+    await finishTwoRoundMatch(host, guest);
     const rematchGameId = await host.getByTestId("game-stage").getAttribute("data-game-id");
     expect(rematchGameId).toBeTruthy();
     expect(rematchGameId).not.toBe(firstGameId);
