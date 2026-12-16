@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "eslint src vite.config.ts",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "vitest run src/features/drawing/services/drawingServices.test.ts"
+    "test": "vitest run src"
   },
   "dependencies": {
     "@skribbly/contracts": "workspace:*",

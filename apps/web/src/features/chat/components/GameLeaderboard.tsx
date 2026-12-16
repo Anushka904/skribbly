@@ -1,7 +1,8 @@
 import type { RoomPlayer } from "@skribbly/contracts";
 import { motion, useReducedMotion } from "motion/react";
 import { getMotionTransition } from "@/lib/motion";
-import { AVATARS } from "@/types/avatar";
+import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
+import { WindowPanel } from "@/components/ui/WindowPanel";
 import { useGameStore } from "@/stores/gameStore";
 
 interface GameLeaderboardProps {
@@ -33,17 +34,9 @@ export function GameLeaderboard({ players, drawerPlayerId }: GameLeaderboardProp
   let lastScore: number | null = null;
   let rank = 0;
   return (
-    <section className="game-leaderboard" aria-label="Live leaderboard">
-      <header className="game-leaderboard__header">
-        <div>
-          <span className="section-kicker">THE SCOREBOARD</span>
-          <strong>Leaderboard</strong>
-        </div>
-        <span aria-hidden="true">🏆</span>
-      </header>
+    <WindowPanel as="section" tone="butter" title="scores" aria-label="Live leaderboard" className="game-leaderboard">
       <ol className="game-leaderboard__list">
         {entries.map((entry, index) => {
-          const avatar = AVATARS.find((item) => item.id === entry.avatarId) ?? AVATARS[0];
           const currentRank = liveEntries.length > 0 ? entry.rank : (() => {
             if (lastScore !== entry.score) rank = index + 1;
             lastScore = entry.score;
@@ -51,10 +44,8 @@ export function GameLeaderboard({ players, drawerPlayerId }: GameLeaderboardProp
           })();
           return (
             <motion.li key={entry.playerId} layout={!reduceMotion} transition={getMotionTransition(reduceMotion, "reorder")} className={"game-leaderboard__entry" + (entry.guessedCorrectly ? " has-guessed" : "") + (entry.isDrawer ? " is-drawer" : "")}>
-              <span className="game-leaderboard__rank">{currentRank}</span>
-              <span className={"game-leaderboard__avatar " + (avatar?.background ?? "avatar--paper")} aria-hidden="true">
-                {avatar?.emoji ?? "☺"}
-              </span>
+              <span className="game-leaderboard__rank" data-rank={currentRank}>{currentRank}</span>
+              <PlayerAvatar avatarId={entry.avatarId} size={34} />
               <span className="game-leaderboard__name">
                 <strong>{entry.nickname}</strong>
                 <small>{entry.isDrawer ? "Drawing" : entry.guessedCorrectly ? "Guessed it ✓" : "Guessing"}</small>
@@ -64,6 +55,6 @@ export function GameLeaderboard({ players, drawerPlayerId }: GameLeaderboardProp
           );
         })}
       </ol>
-    </section>
+    </WindowPanel>
   );
 }

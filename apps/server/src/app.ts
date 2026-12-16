@@ -114,6 +114,20 @@ export function createApplicationServer(
     transports: ["websocket", "polling"],
   });
 
+  // Log the Engine.IO failure stage without logging query strings (which may
+  // include a session ID) or authentication payloads.
+  io.engine.on("connection_error", (error) => {
+    const requestUrl = new URL(error.req.url ?? "/", "http://localhost");
+    console.error("[socket] Engine.IO connection error", {
+      code: error.code,
+      message: error.message,
+      method: error.req.method,
+      path: requestUrl.pathname,
+      transport: requestUrl.searchParams.get("transport"),
+      origin: error.req.headers.origin ?? null,
+    });
+  });
+
   const runtime: RoomSocketRuntime = registerSocketHandlers(io, {
     ...(options.hostReconnectGraceMs === undefined
       ? {}

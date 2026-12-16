@@ -14,23 +14,26 @@ function isPrivateIpv4(hostname: string): boolean {
 }
 
 /**
- * Resolve a loopback development server URL to the host serving the page when
- * the page is opened from another device on a private LAN.
- *
- * A phone opening http://192.168.x.x:5173 must not try connecting to its own
- * localhost:3001. Explicit non-loopback server URLs remain untouched.
+ * Resolve the Socket.IO endpoint consistently with the server's development
+ * bind address. The server defaults to IPv4 127.0.0.1, so using the hostname
+ * "localhost" can select ::1 on some Windows setups and miss that listener.
+ * For LAN access, a loopback endpoint is rewritten to the page's LAN host.
  */
 export function resolveSocketServerUrl(
   configuredUrl: string | undefined,
   pageHostname: string,
   pageOrigin = "http://" + pageHostname,
 ): string {
-  const serverUrl = new URL(configuredUrl?.trim() || "http://localhost:3001", pageOrigin);
+  const serverUrl = new URL(configuredUrl?.trim() || "http://127.0.0.1:3001", pageOrigin);
   const hostname = pageHostname.toLowerCase();
+  const serverHostname = serverUrl.hostname.toLowerCase();
   const isLanPage = isPrivateIpv4(hostname) || hostname.endsWith(".local");
 
-  if (isLanPage && LOOPBACK_HOSTS.has(serverUrl.hostname.toLowerCase())) {
+  if (isLanPage && LOOPBACK_HOSTS.has(serverHostname)) {
     serverUrl.hostname = pageHostname;
+  } else if (LOOPBACK_HOSTS.has(hostname) && LOOPBACK_HOSTS.has(serverHostname)) {
+    // Keep browser and backend on the same explicit IPv4 loopback address.
+    serverUrl.hostname = "127.0.0.1";
   }
 
   return serverUrl.toString().replace(/\/$/, "");

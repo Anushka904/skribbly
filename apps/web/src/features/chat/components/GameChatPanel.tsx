@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { getMotionTransition } from "@/lib/motion";
-import { AVATARS } from "@/types/avatar";
+import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
+import { WindowPanel } from "@/components/ui/WindowPanel";
 import { sendGameChat, requestGameChatHistory } from "@/services/socket/socket";
 import { useGameStore } from "@/stores/gameStore";
 
@@ -68,14 +69,15 @@ export function GameChatPanel({ gameId, stateVersion, disabled }: GameChatPanelP
   }
 
   return (
-    <section className="game-chat-panel" aria-label="Game chat">
-      <header className="game-chat-panel__header">
-        <div>
-          <span className="section-kicker">THE CHATTERBOX</span>
-          <strong>Chat & guesses</strong>
-        </div>
-        <span className="game-chat-panel__count">{messages.length} / 50</span>
-      </header>
+    <WindowPanel
+      as="section"
+      tone="pink"
+      title="chat and guesses"
+      aria-label="Game chat"
+      className="game-chat-panel"
+      bodyClassName="game-chat-panel__body"
+      actions={<span className="game-chat-panel__count">{messages.length} / 50</span>}
+    >
       <div className="game-chat-panel__messages" ref={listRef} onScroll={handleScroll} role="log" aria-live="polite" aria-relevant="additions">
         {messages.length === 0 ? (
           <div className="game-chat-panel__empty">
@@ -84,18 +86,19 @@ export function GameChatPanel({ gameId, stateVersion, disabled }: GameChatPanelP
             <small>Say hello, or take a guess when the drawing starts.</small>
           </div>
         ) : messages.map((message) => {
-          const avatar = AVATARS.find((entry) => entry.id === message.avatarId) ?? AVATARS[0];
           return (
           <article
             className={"game-chat-message" + (message.kind === "correct_guess" ? " is-correct" : "") + (message.kind === "system" ? " is-system" : "")}
             key={message.messageId}
           >
-            <span className={"game-chat-message__avatar " + (avatar?.background ?? "avatar--paper")} aria-hidden="true">
-              {message.kind === "system" ? "✳" : avatar?.emoji ?? "☺"}
-            </span>
+            {message.kind === "system" ? (
+              <span className="game-chat-message__avatar" aria-hidden="true">✳</span>
+            ) : (
+              <PlayerAvatar avatarId={message.avatarId} size={32} className="game-chat-message__avatar" />
+            )}
             <div className="game-chat-message__body">
               <div className="game-chat-message__meta">
-                <strong>{message.kind === "correct_guess" ? "✦ " : ""}{message.nickname}</strong>
+                <strong>{message.kind === "correct_guess" ? "★ " : ""}{message.nickname}</strong>
                 <time dateTime={new Date(message.createdAt).toISOString()}>
                   {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                 </time>
@@ -141,7 +144,7 @@ export function GameChatPanel({ gameId, stateVersion, disabled }: GameChatPanelP
           {sending ? "…" : "➤"}
         </button>
       </form>
-      <p className="game-chat-hint">Enter to send · Shift + Enter for a new line</p>
-    </section>
+      <p className="game-chat-hint">Enter sends. Shift + Enter adds a new line.</p>
+    </WindowPanel>
   );
 }

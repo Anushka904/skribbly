@@ -7,7 +7,11 @@ import { DrawingCanvas } from "@/features/drawing/components/DrawingCanvas";
 import { canPlayerDraw } from "@/features/drawing/services/drawingPermission";
 import { GameChatPanel } from "@/features/chat/components/GameChatPanel";
 import { GameLeaderboard } from "@/features/chat/components/GameLeaderboard";
-import { AVATARS } from "@/types/avatar";
+import { Brand } from "@/components/ui/Brand";
+import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
+import { WindowPanel } from "@/components/ui/WindowPanel";
+import { World } from "@/components/ui/World";
+import { GameOverScreen } from "@/features/results/GameOverScreen";
 import { chooseGameWord, leaveRoom } from "@/services/socket/socket";
 import { navigate } from "@/services/router";
 import { useGameStore } from "@/stores/gameStore";
@@ -52,6 +56,7 @@ export default function GamePage() {
   if (!snapshot) {
     return (
       <main className="game-loading">
+        <World />
         <span className="loading-doodle">✳</span>
         <h1>Rejoining your game...</h1>
         <ConnectionStatus />
@@ -82,57 +87,45 @@ export default function GamePage() {
     }
   }
 
+  const turnLabel = "Turn " + activeGame.turnNumber + " of " + activeGame.playerOrder.length;
+
   return (
-    <main className="game-shell">
-      <div aria-hidden="true" className="paper-grain" />
+    <main className="game-shell page-shell">
+      <World />
       <header className="game-header">
-        <a aria-label="Skribbly home" className="brand" href="/">
-          <span className="brand__mark">
-            <svg viewBox="0 0 44 44" fill="none">
-              <path d="M8 27C8 15 17 7 27 10C35 12 39 21 34 29C29 37 18 38 12 31C8 27 11 20 17 19C23 18 27 23 24 28" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
-              <path d="M28 8L35 7M34 7L35 14" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
-            </svg>
-          </span>
-          <span className="brand__word">skribbly<span>.</span></span>
-        </a>
+        <Brand />
         <div className="game-header__meta">
           <span className="game-round-pill">ROUND {activeGame.roundNumber} / {activeGame.totalRounds}</span>
+          <div className="game-drawer-badge">
+            <span aria-hidden="true" className="game-drawer-badge__icon">✎</span>
+            <div>
+              <small>{activeGame.phase === "GAME_OVER" ? "Final turn" : turnLabel}</small>
+              <strong data-testid="current-drawer">{drawer?.nickname ?? "Turn complete"}</strong>
+            </div>
+          </div>
           <ConnectionStatus />
-          <span className={"game-timer" + (secondsRemaining !== null && secondsRemaining <= 5 ? " is-urgent" : "")}>
-            <span aria-hidden="true">◷</span>
+          <span className={"game-timer" + (secondsRemaining !== null && secondsRemaining <= 5 && activeGame.phase !== "GAME_OVER" ? " is-urgent" : "")}>
+            <span aria-hidden="true" className="game-timer__icon">◷</span>
             <motion.span
-            key={secondsRemaining ?? "no-timer"}
-            initial={reduceMotion ? false : { opacity: 0, y: 2 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={getMotionTransition(reduceMotion, "fast")}
-          >
-            {secondsRemaining === null ? "—:—" : formatTime(secondsRemaining)}
-          </motion.span>
+              key={secondsRemaining ?? "no-timer"}
+              initial={reduceMotion ? false : { opacity: 0, y: 2 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={getMotionTransition(reduceMotion, "fast")}
+            >
+              {secondsRemaining === null || activeGame.phase === "GAME_OVER" ? "--:--" : formatTime(secondsRemaining)}
+            </motion.span>
           </span>
         </div>
       </header>
-
-      <section className="game-heading">
-        <div>
-          <span className="eyebrow"><span className="eyebrow__star">✳</span> THE GAME IS ON</span>
-          <h1>{activeGame.phase === "GAME_OVER" ? "That’s a wrap!" : activeGame.phase === "DRAWING" ? "Make a little masterpiece." : "Let the doodling begin."}</h1>
-          <p>
-            {drawer ? <><strong>{drawer.nickname}</strong> has the pen this turn.</> : "Your crew is taking turns."}
-            {" "}Turn {activeGame.turnNumber} of {activeGame.playerOrder.length}.
-          </p>
-        </div>
-        <div className="game-drawer-badge">
-          <span aria-hidden="true">✎</span>
-          <div>
-            <small>CURRENT DRAWER</small>
-            <strong data-testid="current-drawer">{drawer?.nickname ?? "Turn complete"}</strong>
-          </div>
-        </div>
-      </section>
+      <h1 className="sr-only">
+        {activeGame.phase === "GAME_OVER"
+          ? "Game over"
+          : "Round " + activeGame.roundNumber + " of " + activeGame.totalRounds + ". " + (drawer ? drawer.nickname + " has the pen." : "Your crew is taking turns.")}
+      </h1>
 
       {notice ? (
         <div className="game-notice" role="status">
-          <span>✳</span>{notice}
+          <span aria-hidden="true">✳</span>{notice}
           <button aria-label="Dismiss notification" onClick={() => setNotice(null)} type="button">×</button>
         </div>
       ) : null}
@@ -140,7 +133,7 @@ export default function GamePage() {
 
       <section
         aria-live="polite"
-        className={"game-stage paper-card" + (activeGame.phase === "DRAWING" ? " game-stage--drawing" : "")}
+        className={"game-stage" + (activeGame.phase === "DRAWING" ? " game-stage--drawing" : "")}
         data-phase={activeGame.phase}
         data-testid="game-stage"
       >
@@ -153,57 +146,56 @@ export default function GamePage() {
           style={{ width: "100%" }}
         >
         {activeGame.phase === "WORD_SELECTION" ? (
-          <>
-          <div className="game-phase-content">
-            <span aria-hidden="true" className="phase-sticker phase-sticker--butter">✳</span>
-            <span className="section-kicker">WORD SELECTION</span>
-            <h2>{isDrawer ? "Pick your secret word." : "The drawer is choosing a word."}</h2>
-            <p>
-              {isDrawer
-                ? "Choose one of the words below. The others won't see your choice."
-                : "Hang tight. The selected word stays private to the drawer."}
-            </p>
-            {canChoose ? (
-              <div className="game-word-options" data-testid="word-options">
-                {wordChoices.map((word, index) => (
-                  <motion.div
-                    key={word}
-                    initial={reduceMotion ? false : { opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{
-                      ...getMotionTransition(reduceMotion, "fast"),
-                      delay: reduceMotion ? 0 : index * 0.035,
-                    }}
-                  >
-                    <Button
-                      disabled={submitting}
-                      onClick={() => void handleChooseWord(word)}
-                      variant="secondary"
+          <div className="game-phase-layout">
+            <div className="game-phase-content paper-card">
+              <span aria-hidden="true" className="phase-sticker phase-sticker--butter">✎</span>
+              <h2>{isDrawer ? "Pick your secret word." : "The drawer is choosing a word."}</h2>
+              <p>
+                {isDrawer
+                  ? "Choose one of the words below. The others won't see your choice."
+                  : "Hang tight. The selected word stays private to the drawer."}
+              </p>
+              {canChoose ? (
+                <div className="game-word-options" data-testid="word-options">
+                  {wordChoices.map((word, index) => (
+                    <motion.div
+                      key={word}
+                      initial={reduceMotion ? false : { opacity: 0, y: 6, rotate: index % 2 === 0 ? -3 : 3 }}
+                      animate={{ opacity: 1, y: 0, rotate: 0 }}
+                      transition={{
+                        ...getMotionTransition(reduceMotion, "fast"),
+                        delay: reduceMotion ? 0 : index * 0.05,
+                      }}
                     >
-                      {word}
-                    </Button>
-                  </motion.div>
-                ))}
-              </div>
-            ) : isDrawer ? (
-              <div className="game-waiting-chip">Getting your word choices ready…</div>
-            ) : (
-              <div className="game-waiting-chip">✎ {drawer?.nickname ?? "The drawer"} is picking…</div>
-            )}
+                      <Button
+                        disabled={submitting}
+                        onClick={() => void handleChooseWord(word)}
+                        variant="secondary"
+                      >
+                        {word}
+                      </Button>
+                    </motion.div>
+                  ))}
+                </div>
+              ) : isDrawer ? (
+                <div className="game-waiting-chip">Getting your word choices ready…</div>
+              ) : (
+                <div className="game-waiting-chip">✎ {drawer?.nickname ?? "The drawer"} is picking…</div>
+              )}
+            </div>
+            <div className="game-phase-social">
+              <GameChatPanel gameId={activeGame.gameId} stateVersion={activeGame.stateVersion} disabled={false} />
+              <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
+            </div>
           </div>
-          <div className="game-phase-social">
-            <GameChatPanel gameId={activeGame.gameId} stateVersion={activeGame.stateVersion} disabled={false} />
-            <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
-          </div>
-          </>
         ) : null}
 
         {activeGame.phase === "DRAWING" ? (
           <div className="drawing-game-layout">
             <div className="drawing-game-main">
               <div className="drawing-word-panel">
-                <div>
-                  <span className="section-kicker">{isDrawer ? "YOUR SECRET WORD" : "GUESS THE DRAWING"}</span>
+                <div className="drawing-word-panel__text">
+                  <span className="word-label">{isDrawer ? "Your secret word" : "Guess the drawing"}</span>
                   <strong data-testid={isDrawer ? "private-word" : "masked-word"}>
                     <span
                       key={isDrawer ? privateWord ?? "private-word-loading" : activeGame.maskedWord ?? "masked-word-loading"}
@@ -213,9 +205,14 @@ export default function GamePage() {
                     </span>
                   </strong>
                 </div>
-                <span className={"drawing-role-pill" + (isDrawer ? " is-drawer" : "")}>
-                  {isDrawer ? "✎ You’re drawing" : "👀 You’re guessing"}
-                </span>
+                <div className="drawing-word-panel__meta">
+                  {!isDrawer && activeGame.wordLength ? (
+                    <span className="word-length-chip">{activeGame.wordLength} letters</span>
+                  ) : null}
+                  <span className={"drawing-role-pill" + (isDrawer ? " is-drawer" : "")}>
+                    {isDrawer ? "✎ You’re drawing" : "👀 You’re guessing"}
+                  </span>
+                </div>
               </div>
               <DrawingCanvas
                 gameId={activeGame.gameId}
@@ -230,97 +227,86 @@ export default function GamePage() {
                 disabled={isDrawer}
               />
               <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
-              <div className="drawing-player-panel" aria-label="Players in this game">
-              <div className="drawing-player-panel__heading">
-                <span className="section-kicker">YOUR CREW</span>
-                <strong>{players.length} players</strong>
-              </div>
-              <div className="drawing-player-list" data-testid="drawing-player-list">
-                {players.map((player) => {
-                  const avatar = AVATARS.find((entry) => entry.id === player.avatarId) ?? AVATARS[0];
-                  const active = player.playerId === activeGame.drawerPlayerId;
-                  const self = player.playerId === selfPlayerId;
-                  return (
-                    <div className={"drawing-player" + (active ? " is-drawer" : "")} key={player.playerId}>
-                      <span className="drawing-player__avatar" aria-label={avatar?.label ?? "Player avatar"}>{avatar?.emoji ?? "☺"}</span>
-                      <span className="drawing-player__name">
-                        <strong>{player.nickname}{self ? " (you)" : ""}</strong>
-                        <small>{active ? "Has the pen" : player.connectionStatus === "connected" ? "In the room" : "Reconnecting"}</small>
-                      </span>
-                      {active ? <span className="drawing-player__pen" aria-label="Current drawer">✎</span> : null}
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="drawing-player-panel__tip">
-                <span aria-hidden="true">✳</span>
-                {isDrawer ? "Keep the word secret. Let the lines do the talking." : "Watch the strokes closely. Every update is live."}
-              </div>
-            </div>
+              <WindowPanel
+                as="div"
+                tone="meadow"
+                title={"players " + players.length}
+                aria-label="Players in this game"
+                className="drawing-player-panel"
+              >
+                <div className="drawing-player-list" data-testid="drawing-player-list">
+                  {players.map((player) => {
+                    const active = player.playerId === activeGame.drawerPlayerId;
+                    const self = player.playerId === selfPlayerId;
+                    return (
+                      <div className={"drawing-player" + (active ? " is-drawer" : "")} key={player.playerId}>
+                        <PlayerAvatar avatarId={player.avatarId} size={34} />
+                        <span className="drawing-player__name">
+                          <strong>{player.nickname}{self ? " (you)" : ""}</strong>
+                          <small>{active ? "Has the pen" : player.connectionStatus === "connected" ? "In the room" : "Reconnecting"}</small>
+                        </span>
+                        {active ? <span className="drawing-player__pen" aria-label="Current drawer">✎</span> : null}
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="drawing-player-panel__tip">
+                  {isDrawer ? "Keep the word secret. Let the lines do the talking." : "Watch the strokes closely. Every update is live."}
+                </p>
+              </WindowPanel>
             </aside>
           </div>
         ) : null}
 
         {activeGame.phase === "ROUND_RESULTS" ? (
-          <>
-          <div className="game-phase-content">
-            <span aria-hidden="true" className="phase-sticker phase-sticker--mint">✓</span>
-            <span className="section-kicker">TURN COMPLETE</span>
-            <h2>This turn is complete.</h2>
-            {roundSummary?.correctWord ? (
-              <p>The word was <strong className="round-summary__word">{roundSummary.correctWord}</strong>.</p>
-            ) : (
-              <p>No word was selected this turn.</p>
-            )}
-            <p>{
-              roundSummary?.completionReason === "everyone_guessed" ? "Everyone guessed correctly!"
-                : roundSummary?.completionReason === "drawer_disconnected" ? "The drawer disconnected, so this turn ended."
-                  : roundSummary?.completionReason === "player_removed" ? "The drawer left, so this turn ended."
-                    : roundSummary?.completionReason === "skipped" ? "This turn was skipped."
-                      : "Time is up—nice drawing!"
-            }</p>
-            {roundSummary ? (
-              <div className="round-summary__scores">
-                {Object.entries(roundSummary.scoreDeltas).filter(([, points]) => points > 0).map(([playerId, points]) => {
-                  const player = room?.players.find((entry) => entry.playerId === playerId);
-                  return <div key={playerId}><strong>{player?.nickname ?? "Player"}</strong><span>+{points} points</span></div>;
-                })}
-              </div>
-            ) : <p>Calculating the round summary…</p>}
+          <div className="game-phase-layout">
+            <div className="game-phase-content paper-card">
+              <span aria-hidden="true" className="phase-sticker phase-sticker--mint">✓</span>
+              <h2>This turn is complete.</h2>
+              {roundSummary?.correctWord ? (
+                <p>The word was <strong className="round-summary__word">{roundSummary.correctWord}</strong></p>
+              ) : (
+                <p>No word was selected this turn.</p>
+              )}
+              <p>{
+                roundSummary?.completionReason === "everyone_guessed" ? "Everyone guessed correctly!"
+                  : roundSummary?.completionReason === "drawer_disconnected" ? "The drawer disconnected, so this turn ended."
+                    : roundSummary?.completionReason === "player_removed" ? "The drawer left, so this turn ended."
+                      : roundSummary?.completionReason === "skipped" ? "This turn was skipped."
+                        : "Time is up. Nice drawing!"
+              }</p>
+              {roundSummary ? (
+                <div className="round-summary__scores">
+                  {Object.entries(roundSummary.scoreDeltas).filter(([, points]) => points > 0).map(([playerId, points]) => {
+                    const player = room?.players.find((entry) => entry.playerId === playerId);
+                    return <div key={playerId}><strong>{player?.nickname ?? "Player"}</strong><span>+{points} points</span></div>;
+                  })}
+                </div>
+              ) : <p>Calculating the round summary…</p>}
+            </div>
+            <div className="game-phase-social">
+              <GameChatPanel gameId={activeGame.gameId} stateVersion={activeGame.stateVersion} disabled={false} />
+              <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
+            </div>
           </div>
-          <div className="game-phase-social">
-            <GameChatPanel gameId={activeGame.gameId} stateVersion={activeGame.stateVersion} disabled={false} />
-            <GameLeaderboard players={players} drawerPlayerId={activeGame.drawerPlayerId} />
-          </div>
-          </>
         ) : null}
 
         {activeGame.phase === "GAME_OVER" ? (
-          <div className="game-phase-content game-finished-content">
-            <span aria-hidden="true" className="phase-sticker phase-sticker--coral">★</span>
-            <span className="section-kicker">ALL ROUNDS COMPLETE</span>
-            <h2>That’s a wrap, doodlers!</h2>
-            <p>Your crew completed {activeGame.totalRounds} rounds. Here are the final scores.</p>
-            <div className="game-final-roster" data-testid="game-final-roster">
-              {[...activeGame.playerOrder].sort((left, right) => (activeGame.scores[right] ?? 0) - (activeGame.scores[left] ?? 0)).map((playerId, index) => {
-                const player = room?.players.find((entry) => entry.playerId === playerId);
-                return (
-                  <div className="game-final-player" key={playerId}>
-                    <span>{index + 1}</span>
-                    <strong>{player?.nickname ?? "Player"}</strong>
-                    <small>{activeGame.scores[playerId] ?? 0} points</small>
-                  </div>
-                );
-              })}
-            </div>
-            <Button disabled={leaving || roomSubmitting} onClick={() => void handleLeave()} variant="primary">{leaving ? "Leaving..." : "Back to home"}</Button>
-          </div>
+          <GameOverScreen
+            gameId={activeGame.gameId}
+            totalRounds={activeGame.totalRounds}
+            scores={activeGame.scores}
+            players={room?.players ?? []}
+            selfPlayerId={selfPlayerId}
+            leaving={leaving || roomSubmitting}
+            onLeave={() => void handleLeave()}
+          />
         ) : null}
         </motion.div>
       </section>
 
       <footer className="game-footer">
-        <span>✳ &nbsp; Have fun. Be kind to the drawer.</span>
+        <span>Have fun. Be kind to the drawer.</span>
         {activeGame.phase !== "GAME_OVER" ? (
           <Button disabled={leaving || roomSubmitting} onClick={() => void handleLeave()} variant="quiet">{leaving ? "Leaving..." : "Leave game"}</Button>
         ) : null}

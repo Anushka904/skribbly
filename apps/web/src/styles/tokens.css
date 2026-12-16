@@ -1,0 +1,80 @@
+/*
+ * Skribbly design tokens.
+ * Visual language: a hand-drawn sticker world (thick ink outlines, sky and meadow),
+ * playful retro-OS window chrome, and chunky toy-console bezels.
+ */
+:root {
+  /* Ink and surfaces */
+  --ink: #2b2833;
+  --ink-soft: #5a566b;
+  --paper: #fff5d9;
+  --paper-deep: #f6e5b4;
+  --white: #ffffff;
+
+  /* World */
+  --sky: #8ec8ff;
+  --sky-deep: #4c9be8;
+  --sky-wash: #d3e8ff;
+  --sky-pale: #eaf4ff;
+  --meadow: #a8d58a;
+  --meadow-deep: #6db25c;
+  --lime: #cfe5a3;
+
+  /* Accents */
+  --butter: #ffd966;
+  --pink: #ff7bac;
+  --pink-soft: #ffc2d8;
+  --turquoise: #3cc6d2;
+  --turquoise-soft: #b8eef2;
+  --berry: #e0453f;
+  --cocoa: #8c5b3e;
+  --grape: #8e7bd1;
+  --grape-soft: #d9d0f2;
+  --ok: #2f9e5b;
+  --ok-soft: #c9f0d3;
+
+  /* Medals */
+  --gold: #ffcf3f;
+  --gold-deep: #e0a410;
+  --silver: #d5dbe8;
+  --silver-deep: #98a2bb;
+  --bronze: #e39a62;
+  --bronze-deep: #b0642d;
+
+  /* Type */
+  --font-display: "Baloo 2", "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "Baloo 2", "Segoe UI", system-ui, sans-serif;
+  --font-pixel: "Silkscreen", "Courier New", ui-monospace, monospace;
+  --font-hand: "Caveat", "Segoe Print", "Comic Sans MS", cursive;
+
+  /* Shape */
+  --stroke: 3px;
+  --line: var(--stroke) solid var(--ink);
+  --radius-s: 12px;
+  --radius-m: 18px;
+  --radius-l: 28px;
+  --lift: 0 4px 0 var(--ink);
+  --lift-lg: 0 7px 0 var(--ink);
+
+  /* Motion */
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Layout */
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--sky);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+@theme {
+  --font-display: "Baloo 2", "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  --font-sans: "Baloo 2", "Segoe UI", system-ui, sans-serif;
+  --color-ink: #2b2833;
+  --color-sky: #8ec8ff;
+  --color-pink: #ff7bac;
+}
