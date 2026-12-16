@@ -99,6 +99,14 @@ test("primary entry and lobby flows preserve accessible names, keyboard focus, c
   await expect(page.getByTestId("player-list")).toContainText("AccessQA");
   expect(await accessibleNameIssues(page)).toEqual([]);
 
+  const placeholderContrast = await page.locator("input.text-input").first().evaluate((element) => {
+    const foreground = getComputedStyle(element, "::placeholder").color;
+    const background = getComputedStyle(element).backgroundColor;
+    return { foreground, background };
+  });
+  expect(contrastRatio(placeholderContrast.foreground, placeholderContrast.background))
+    .toBeGreaterThanOrEqual(4.5);
+
   const contrastSamples = await page.locator(".window__bar").evaluateAll((elements) =>
     elements.map((element) => {
       const style = getComputedStyle(element);
