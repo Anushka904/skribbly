@@ -78,7 +78,7 @@ export function GameChatPanel({ gameId, stateVersion, disabled }: GameChatPanelP
       bodyClassName="game-chat-panel__body"
       actions={<span className="game-chat-panel__count">{messages.length} / 50</span>}
     >
-      <div className="game-chat-panel__messages" ref={listRef} onScroll={handleScroll} role="log" aria-live="polite" aria-relevant="additions">
+      <div className="game-chat-panel__messages" ref={listRef} onScroll={handleScroll} role="log" aria-label="Game chat messages" aria-live="polite" aria-relevant="additions">
         {messages.length === 0 ? (
           <div className="game-chat-panel__empty">
             <span aria-hidden="true">✎</span>
