@@ -203,3 +203,27 @@
   .shop__tag { font-size: 19px; }
   .avatar-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 }
+
+
+/* Keep local development connection failures actionable instead of silently
+   leaving the primary room action disabled. */
+.connection-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border: var(--line);
+  border-radius: 14px;
+  background: #fff0c2;
+  box-shadow: var(--lift);
+}
+.connection-warning__copy { min-width: 0; }
+.connection-warning__copy strong { display: block; font: 800 17px/1.15 var(--font-display); }
+.connection-warning__copy p { margin-top: 4px; color: var(--ink-soft); font-size: 14px; overflow-wrap: anywhere; }
+.connection-warning .button { flex: 0 0 auto; min-height: 42px; font-size: 15px; }
+
+@media (max-width: 560px) {
+  .connection-warning { align-items: stretch; flex-direction: column; }
+  .connection-warning .button { width: 100%; }
+}
