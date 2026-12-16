@@ -46,7 +46,9 @@ test("three independent browsers chat, receive private close feedback, guess, sc
       await host.getByRole("button", { name: "Add word" }).click();
       await expect(host.locator(".custom-word-list")).toContainText(word);
     }
-    await host.locator(".custom-only-toggle input").check();
+    const customOnlyToggle = host.locator(".custom-only-toggle input");
+    await customOnlyToggle.click();
+    await expect(customOnlyToggle).toBeChecked({ timeout: 10_000 });
     await host.getByRole("button", { name: /Combination/ }).click();
     await host.getByTestId("rounds-select").selectOption("2");
     await expect(host.locator(".custom-only-toggle input")).toBeChecked();
