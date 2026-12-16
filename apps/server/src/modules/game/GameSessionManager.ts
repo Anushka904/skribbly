@@ -215,6 +215,7 @@ export class GameSessionManager {
       .filter((participant) => {
         const score = scores[participant.playerId];
         return Object.hasOwn(scores, participant.playerId)
+          && typeof score === "number"
           && Number.isSafeInteger(score)
           && score >= 0;
       })
