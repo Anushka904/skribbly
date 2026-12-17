@@ -17,13 +17,22 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, _ne
     ? candidateStatus
     : 500;
 
-  log("error", "http.request.failed", { errorName, statusCode });
-  response.status(statusCode).json({
-    error: {
-      code: statusCode === 403 ? "FORBIDDEN" : "INTERNAL_SERVER_ERROR",
-      message: statusCode === 403
-        ? "This origin is not allowed to access Skribbly."
-        : "An unexpected server error occurred.",
-    },
-  });
+  const isClientError = statusCode < 500;
+  const code = statusCode === 403
+    ? "FORBIDDEN"
+    : statusCode === 413
+      ? "PAYLOAD_TOO_LARGE"
+      : isClientError
+        ? "BAD_REQUEST"
+        : "INTERNAL_SERVER_ERROR";
+  const message = statusCode === 403
+    ? "This origin is not allowed to access Skribbly."
+    : statusCode === 413
+      ? "The request payload is too large."
+      : isClientError
+        ? "The request could not be processed."
+        : "An unexpected server error occurred.";
+
+  log(isClientError ? "warn" : "error", "http.request.failed", { errorName, statusCode });
+  response.status(statusCode).json({ error: { code, message } });
 };

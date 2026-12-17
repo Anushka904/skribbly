@@ -113,6 +113,44 @@ describe("production-style Socket.IO origin policy and in-memory restart recover
     await expectRejected(missingOrigin);
   });
 
+  it("returns sanitized client errors for malformed and oversized JSON bodies", async () => {
+    const { url } = await startProductionServer();
+
+    const malformed = await fetch(url + "/health/live", {
+      method: "POST",
+      headers: {
+        Origin: CLIENT_ORIGIN,
+        "Content-Type": "application/json",
+      },
+      body: "{not valid json",
+    });
+    expect(malformed.status).toBe(400);
+    expect(malformed.headers.get("cache-control")).toBe("no-store");
+    expect(await malformed.json()).toEqual({
+      error: {
+        code: "BAD_REQUEST",
+        message: "The request could not be processed.",
+      },
+    });
+
+    const oversized = await fetch(url + "/health/live", {
+      method: "POST",
+      headers: {
+        Origin: CLIENT_ORIGIN,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ data: "x".repeat(40_000) }),
+    });
+    expect(oversized.status).toBe(413);
+    expect(oversized.headers.get("cache-control")).toBe("no-store");
+    expect(await oversized.json()).toEqual({
+      error: {
+        code: "PAYLOAD_TOO_LARGE",
+        message: "The request payload is too large.",
+      },
+    });
+  });
+
   it("rejects new connections at the configured ceiling without dropping active players", async () => {
     const { url } = await startProductionServer(1);
     const activeClient = makeClient(url, { origin: CLIENT_ORIGIN });
