@@ -110,7 +110,7 @@ This guide is preparation only. No Render service has been created and no live d
 
 ## CI/CD and rollback
 
-GitHub Actions validates pull requests to `main`, post-merge pushes to `main`, and manual runs: lint, TypeScript, unit/integration tests, three full Playwright passes each for Chromium/Firefox/WebKit, and production build/bundle budgets. The production build now validates the backend URL using a reserved example host; it does not contact a real server.
+GitHub Actions validates pull requests to `main`, post-merge pushes to `main`, and manual runs: lint, TypeScript, unit/integration tests, three full Playwright passes each for Chromium/Firefox/WebKit, and production build/bundle budgets. The production build validates the backend URL using a synthetic public-format HTTPS test hostname (`https://skribbly-api-smoke.dev`); it does not contact a real server.
 
 There is intentionally no automated production deploy workflow and no repository deploy secret. Render auto-deploy is disabled. Configure branch protection/required checks for `main` in GitHub repository settings. Any future automated deployment should use a protected GitHub Environment with required reviewer approval and a `main`-only branch restriction.
 
