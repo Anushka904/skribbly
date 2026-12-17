@@ -16,7 +16,13 @@ function isNonPublicIpv4(hostname: string): boolean {
     || (first === 100 && second !== undefined && second >= 64 && second <= 127)
     || (first === 169 && second === 254)
     || (first === 172 && second !== undefined && second >= 16 && second <= 31)
-    || (first === 192 && second === 168)
+    || (first === 192 && (
+      second === 0 || second === 2 || second === 88 || second === 168
+    ))
+    || (first === 198 && (
+      second === 18 || second === 19 || second === 51
+    ))
+    || (first === 203 && second === 0)
     || (first !== undefined && first >= 224);
 }
 
@@ -30,8 +36,12 @@ function isNonPublicProductionHostname(rawHostname: string): boolean {
   if (hostname.includes(":")) {
     return hostname === "::"
       || hostname === "::1"
+      || hostname.startsWith("::ffff:")
       || hostname.startsWith("fc")
       || hostname.startsWith("fd")
+      || hostname.startsWith("ff")
+      || hostname.startsWith("2001:db8:")
+      || hostname.startsWith("fec")
       || /^fe[89ab]/.test(hostname);
   }
 

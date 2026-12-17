@@ -37,6 +37,11 @@ describe("server network defaults", () => {
     "https://skribbly.example.com",
     "https://api.example.net",
     "https://api.invalid",
+    "https://192.0.2.10",
+    "https://198.18.0.1",
+    "https://203.0.113.10",
+    "https://[2001:db8::1]",
+    "https://[::ffff:7f00:1]",
   ])("rejects non-public production frontend origin: %s", (origin) => {
     expect(() => loadConfig({
       NODE_ENV: "production",

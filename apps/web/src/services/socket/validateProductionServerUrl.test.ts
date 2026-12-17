@@ -18,6 +18,11 @@ describe("validateProductionServerUrl", () => {
     "https://[fd00::1]",
     "https://api.example.com",
     "https://api.invalid",
+    "https://192.0.2.10",
+    "https://198.18.0.1",
+    "https://203.0.113.10",
+    "https://[2001:db8::1]",
+    "https://[::ffff:7f00:1]",
   ])("rejects unsafe or missing URLs: %s", (value) => {
     expect(() => validateProductionServerUrl(value)).toThrow(/VITE_SERVER_URL/);
   });
