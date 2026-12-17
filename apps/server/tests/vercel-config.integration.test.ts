@@ -42,6 +42,7 @@ describe("Vercel Services deployment configuration", () => {
     expect(dockerfile).toContain("pnpm --filter @skribbly/game-engine build");
     expect(dockerfile).toContain("pnpm --filter @skribbly/server build");
     expect(dockerfile).toContain('CMD ["node", "apps/server/dist/index.js"]');
+    expect(dockerfile).toContain("ENV SKRIBBLY_DEPLOY_TARGET=vercel");
     expect(dockerfile).toContain("EXPOSE 3000");
   });
 
