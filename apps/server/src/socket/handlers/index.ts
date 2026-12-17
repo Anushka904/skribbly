@@ -147,6 +147,7 @@ export function registerSocketHandlers(
   const hostTransferTimers = new Map<string, NodeJS.Timeout>();
   const playerCleanupTimers = new Map<string, NodeJS.Timeout>();
   const rateLimiter = new SocketEventRateLimiter(options.eventRateLimits);
+  let isDisposing = false;
   io.on("connection", (socket) => {
     socket.use(([eventName], next) => {
       if (rateLimiter.allow(socket.id, String(eventName))) {
@@ -481,8 +482,11 @@ export function registerSocketHandlers(
 
 socket.on("disconnect", (reason) => {
       rateLimiter.removeSocket(socket.id);
-      const disconnected = rooms.disconnectPlayer(socket.id);
       log("info", "socket.disconnected", { socketId: socket.id, reason });
+      // A process shutdown ends all in-memory rooms. Do not start reconnect,
+      // host-transfer or player-expiry timers while the transport is closing.
+      if (isDisposing) return;
+      const disconnected = rooms.disconnectPlayer(socket.id);
       if (!disconnected) return;
 
       delete socket.data.playerId;
@@ -562,6 +566,7 @@ socket.on("disconnect", (reason) => {
     gameSessionManager: games,
     drawingSessionManager: drawingSessions,
     dispose: () => {
+      isDisposing = true;
       games.dispose();
       drawingSessions.dispose();
       for (const timer of hostTransferTimers.values()) clearTimeout(timer);

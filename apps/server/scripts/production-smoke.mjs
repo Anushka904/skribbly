@@ -480,13 +480,17 @@ async function main() {
         if (!restoredHost.connected) restoredHost.connect();
       }, retryAfterMs);
     });
+    const restartStartedAt = Date.now();
     await stopChild(backend, "Built production backend");
+    const gracefulShutdownMs = Date.now() - restartStartedAt;
+    assert.ok(gracefulShutdownMs < 12_000, "SIGTERM should complete without waiting for reconnect-grace timers.");
     backend = null;
     backend = startBackend(backendPort);
     await waitForHttp(backendUrl + "/health/ready", backend, "Replacement production backend");
     assert.match((await expired).reason, /session is no longer available/i);
     assert.equal(restoredHost.connected, true);
     assert.equal(staleRoomSnapshots, 0, "A replacement process must not restore stale room state.");
+    process.stdout.write("PASS: SIGTERM exits cleanly without waiting for player-expiry timers\n");
     process.stdout.write("PASS: automatic reconnect after real process restart expires stale in-memory room sessions\n");
   } finally {
     if (restartReconnectTimer) clearTimeout(restartReconnectTimer);
