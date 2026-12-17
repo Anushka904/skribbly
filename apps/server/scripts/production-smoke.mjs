@@ -329,6 +329,7 @@ async function main() {
   let guest;
   let restoredHost;
   let restartReconnectTimer = null;
+  let cleanupFailure = null;
 
   try {
     await waitForHttp(backendUrl + "/health/ready", backend, "Built production backend");
@@ -485,7 +486,6 @@ async function main() {
     if (restartReconnectTimer) clearTimeout(restartReconnectTimer);
     for (const socket of [host, guest, restoredHost]) socket?.disconnect();
 
-    let cleanupFailure = null;
     for (const [child, label, allowSigterm] of [
       [backend, "Built production backend", false],
       [preview, "Built frontend preview", true],
@@ -496,8 +496,8 @@ async function main() {
         cleanupFailure ??= error;
       }
     }
-    if (cleanupFailure) throw cleanupFailure;
   }
+  if (cleanupFailure) throw cleanupFailure;
 }
 
 main().catch((error) => {
