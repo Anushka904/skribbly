@@ -29,19 +29,24 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
   const sessionGameId = useDrawingStore((state) => state.gameId);
   const sessionStateVersion = useDrawingStore((state) => state.stateVersion);
   const historyReady = useDrawingStore((state) => state.historyReady);
+  const commandPending = useDrawingStore((state) => state.commandPending);
   const tool = useDrawingStore((state) => state.tool);
   const sessionMatches = sessionGameId === gameId && sessionStateVersion === stateVersion;
-  const inputEnabled = canDraw && historyReady && sessionMatches && syncStatus === "synced";
-  const syncRecoveryNeeded = canDraw && !inputEnabled;
+  // Keep the UI's enabled state aligned with the pointer handler: in-flight
+  // undo/clear acknowledgements temporarily lock new drawing input.
+  const inputEnabled = canDraw && historyReady && sessionMatches && syncStatus === "synced" && !commandPending;
+  const syncRecoveryNeeded = canDraw && (!historyReady || !sessionMatches || syncStatus !== "synced");
   const inputStatus = !canDraw
     ? "Waiting for your drawing turn"
     : inputEnabled
       ? "Ready to draw"
-      : syncStatus === "error"
-        ? "Drawing board could not sync"
-        : !sessionMatches || !historyReady
-          ? "Restoring drawing board"
-          : "Catching up with the room";
+      : commandPending
+        ? "Finishing drawing update"
+        : syncStatus === "error"
+          ? "Drawing board could not sync"
+          : !sessionMatches || !historyReady
+            ? "Restoring drawing board"
+            : "Catching up with the room";
   const { undo, clear, requestHistory } = useDrawingSocket(gameId, stateVersion);
 
   useEffect(() => {
@@ -166,6 +171,7 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
         data-history-ready={historyReady ? "true" : "false"}
         data-session-matches={sessionMatches ? "true" : "false"}
         data-sync-status={syncStatus}
+        data-command-pending={commandPending ? "true" : "false"}
         ref={boardRef}
       >
         <canvas ref={baseCanvasRef} className="drawing-board__ink" aria-hidden="true" />
@@ -177,7 +183,7 @@ export function DrawingCanvas({ gameId, stateVersion, canDraw }: DrawingCanvasPr
           aria-disabled={!inputEnabled}
           data-input-enabled={inputEnabled ? "true" : "false"}
         />
-        {!inputEnabled ? <div className="drawing-board__view-only"><span aria-hidden="true">✎</span>{canDraw ? "Restoring the shared board…" : "Watch the drawing come to life"}</div> : null}
+        {!inputEnabled ? <div className="drawing-board__view-only"><span aria-hidden="true">✎</span>{canDraw ? commandPending ? "Finishing the drawing update…" : "Restoring the shared board…" : "Watch the drawing come to life"}</div> : null}
       </div>
       <div className="drawing-board-caption">
         <span>{canDraw ? "Your turn — make it a good one." : "Every stroke is shared live with the room."}</span>
