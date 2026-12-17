@@ -10,7 +10,7 @@ const config = JSON.parse(readFileSync(configPath, "utf8")) as {
     entrypoint?: string;
     outputDirectory?: string;
     bindings?: unknown[];
-    functions?: Record<string, { maxDuration?: number }>;
+    functions?: Record<string, { maxDuration?: number; includeFiles?: string }>;
   }>;
   rewrites: Array<{
     source: string;
@@ -35,6 +35,10 @@ describe("Vercel Services deployment configuration", () => {
 
   it("applies the five-minute Hobby Function ceiling to the Socket.IO service", () => {
     expect(config.services.server.functions?.["src/vercel.ts"]?.maxDuration).toBe(300);
+  });
+
+  it("includes the server package manifest so Node interprets the bundle as ESM", () => {
+    expect(config.services.server.functions?.["src/vercel.ts"]?.includeFiles).toBe("package.json");
   });
 
   it("exposes only the backend API prefix and the frontend catch-all", () => {
