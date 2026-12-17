@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const configPath = fileURLToPath(new URL("../../../vercel.json", import.meta.url));
 const rootPackagePath = fileURLToPath(new URL("../../../package.json", import.meta.url));
+const serverPackagePath = fileURLToPath(new URL("../package.json", import.meta.url));
 const config = JSON.parse(readFileSync(configPath, "utf8")) as {
   services: Record<string, {
     root: string;
@@ -11,7 +12,7 @@ const config = JSON.parse(readFileSync(configPath, "utf8")) as {
     entrypoint?: string;
     outputDirectory?: string;
     bindings?: unknown[];
-    functions?: Record<string, { maxDuration?: number; includeFiles?: string }>;
+    functions?: Record<string, { maxDuration?: number }>;
   }>;
   rewrites: Array<{
     source: string;
@@ -21,6 +22,10 @@ const config = JSON.parse(readFileSync(configPath, "utf8")) as {
 const rootPackage = JSON.parse(readFileSync(rootPackagePath, "utf8")) as {
   type?: string;
   dependencies?: Record<string, string>;
+};
+const serverPackage = JSON.parse(readFileSync(serverPackagePath, "utf8")) as {
+  scripts?: Record<string, string>;
+  devDependencies?: Record<string, string>;
 };
 
 describe("Vercel Services deployment configuration", () => {
@@ -38,12 +43,15 @@ describe("Vercel Services deployment configuration", () => {
     });
   });
 
-  it("applies the five-minute Hobby Function ceiling to the Socket.IO service", () => {
+  it("applies the five-minute Hobby Function ceiling to the bundled Socket.IO service", () => {
     expect(config.services.server.functions?.["dist/vercel.bundle.mjs"]?.maxDuration).toBe(300);
   });
 
-  it("includes the root package manifest, declares ESM, and exposes server runtime dependencies", () => {
-    expect(config.services.server.functions?.["dist/vercel.bundle.mjs"]?.maxDuration).toBe(300);
+  it("builds a self-contained ESM bundle containing the backend runtime packages", () => {
+    expect(serverPackage.scripts?.build).toContain("esbuild src/vercel.ts --bundle");
+    expect(serverPackage.scripts?.build).toContain("--packages=bundle");
+    expect(serverPackage.scripts?.build).toContain("dist/vercel.bundle.mjs");
+    expect(serverPackage.devDependencies?.esbuild).toBe("^0.28.2");
     expect(rootPackage.type).toBe("module");
     expect(rootPackage.dependencies).toMatchObject({
       "@skribbly/contracts": "workspace:*",
