@@ -8,7 +8,7 @@ const LOCAL_HOST_SUFFIXES = [".localhost", ".local", ".test", ".internal", ".lan
 
 function isNonPublicIpv4(hostname: string): boolean {
   const parts = hostname.split(".");
-  if (parts.length !== 4 || parts.some((part) => !/^\\d{1,3}$/.test(part))) return false;
+  if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part))) return false;
   const octets = parts.map(Number);
   if (octets.some((part) => part < 0 || part > 255)) return false;
   const [first, second] = octets;
@@ -21,7 +21,7 @@ function isNonPublicIpv4(hostname: string): boolean {
 }
 
 function isNonPublicProductionHostname(rawHostname: string): boolean {
-  const hostname = rawHostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+  const hostname = rawHostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (
     hostname === "localhost"
     || LOCAL_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix))
