@@ -351,6 +351,19 @@ async function main() {
     assert.equal(lobby.mode, "lobby");
     process.stdout.write("PASS: host-authorized return to lobby\n");
 
+    // Restart while a fresh match is active (word selection), not after the
+    // previous match has been fully reset to lobby.
+    for (const socket of [host, guest]) {
+      assert.equal((await ack(socket, "room:ready:set", { ready: true })).ok, true);
+    }
+    const activeOptionsPromise = waitForAnyEvent([host, guest], "game:word:options");
+    const activeGame = await ack(host, "game:start");
+    assert.equal(activeGame.ok, true);
+    assert.equal(activeGame.snapshot.phase, "WORD_SELECTION");
+    const activeOptions = await activeOptionsPromise;
+    assert.equal(activeOptions.payload.gameId, activeGame.snapshot.gameId);
+    process.stdout.write("PASS: started a second active match for restart recovery\n");
+
     host.disconnect();
     restoredHost = createSocketClient(backendUrl, {
       autoConnect: false,
@@ -365,14 +378,20 @@ async function main() {
     });
     const reconnected = waitForEvent(restoredHost, "connect");
     const restoredRoom = waitForEvent(restoredHost, "room:snapshot");
+    const restoredGame = waitForEvent(restoredHost, "game:snapshot");
     restoredHost.connect();
     await reconnected;
     assert.equal((await restoredRoom).roomCode, created.room.roomCode);
-    process.stdout.write("PASS: live-process session restoration\n");
+    const liveGameSnapshot = await restoredGame;
+    assert.equal(liveGameSnapshot.gameId, activeGame.snapshot.gameId);
+    assert.equal(liveGameSnapshot.phase, "WORD_SELECTION");
+    process.stdout.write("PASS: live-process session restoration includes active game state\n");
 
     // Keep the restored client connected while the real process is replaced.
     // Socket.IO's own reconnect backoff must re-establish the transport; the
-    // new process must reject the old process-local token and notify the client.
+    // new process must reject the old process-local token and never send a stale snapshot.
+    let staleRoomSnapshots = 0;
+    restoredHost.on("room:snapshot", () => { staleRoomSnapshots += 1; });
     const expired = waitForEvent(restoredHost, "room:session:expired", 20_000);
     await stopChild(backend, "Built production backend");
     backend = null;
@@ -380,6 +399,7 @@ async function main() {
     await waitForHttp(backendUrl + "/health/ready", backend, "Replacement production backend");
     assert.match((await expired).reason, /session is no longer available/i);
     assert.equal(restoredHost.connected, true);
+    assert.equal(staleRoomSnapshots, 0, "A replacement process must not restore stale room state.");
     process.stdout.write("PASS: automatic reconnect after real process restart expires stale in-memory room sessions\n");
   } finally {
     for (const socket of [host, guest, restoredHost]) socket?.disconnect();
