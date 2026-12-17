@@ -10,6 +10,13 @@ export default defineConfig(({ command, mode }) => {
   if (command === "build" && process.env.SKRIBBLY_DEPLOY_TARGET === "production") {
     validateProductionServerUrl(process.env.VITE_SERVER_URL ?? env.VITE_SERVER_URL);
   }
+  if (
+    command === "build"
+    && process.env.SKRIBBLY_DEPLOY_TARGET === "vercel"
+    && (process.env.VITE_SERVER_URL ?? env.VITE_SERVER_URL)?.trim() !== "same-origin"
+  ) {
+    throw new Error('Vercel production builds require VITE_SERVER_URL="same-origin" so browser traffic uses the same-origin /api route.');
+  }
   return {
     envDir,
     plugins: [react(), tailwindcss()],

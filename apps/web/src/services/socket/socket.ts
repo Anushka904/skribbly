@@ -35,13 +35,23 @@ const ROOM_PLAYER_KEY = "skribbly-room-player";
 let socket: SkribblySocket | null = null;
 let chatHistoryLoadedForGame: string | null = null;
 const restartReconnectScheduler = createRestartReconnectScheduler();
+const USE_VERCEL_SAME_ORIGIN = import.meta.env.VITE_SERVER_URL?.trim() === "same-origin";
 
 function getServerUrl(): string {
+  if (USE_VERCEL_SAME_ORIGIN) return window.location.origin;
   return resolveSocketServerUrl(
     import.meta.env.VITE_SERVER_URL,
     window.location.hostname,
     window.location.origin,
   );
+}
+
+function getSocketPath(): string {
+  return USE_VERCEL_SAME_ORIGIN ? "/api/socket-io/socket.io" : "/socket.io";
+}
+
+function getHealthPath(): string {
+  return USE_VERCEL_SAME_ORIGIN ? "/api/health" : "/health";
 }
 
 export function getRoomSessionToken(): string | null {
@@ -77,7 +87,7 @@ function createPingNonce(): string {
 
 async function describeConnectionFailure(error: Error): Promise<string> {
   const serverOrigin = new URL(getServerUrl()).origin;
-  const healthUrl = new URL("/health", serverOrigin).toString();
+  const healthUrl = new URL(getHealthPath(), serverOrigin).toString();
 
   try {
     const response = await fetch(healthUrl, {
@@ -123,11 +133,11 @@ export function connectSocket(): SkribblySocket {
     reconnectionDelay: 500,
     reconnectionDelayMax: 5_000,
     timeout: 10_000,
-    // Start with HTTP long-polling so local proxies/firewalls that reject
-    // WebSocket handshakes do not prevent the initial Socket.IO connection.
-    // Socket.IO upgrades to WebSocket automatically when it is available.
-    transports: ["polling", "websocket"],
-    tryAllTransports: true,
+    path: getSocketPath(),
+    // Vercel Functions support Socket.IO on WebSocket transport only. Local
+    // development keeps the polling-first upgrade path for LAN compatibility.
+    transports: USE_VERCEL_SAME_ORIGIN ? ["websocket"] : ["polling", "websocket"],
+    tryAllTransports: !USE_VERCEL_SAME_ORIGIN,
   }) as SkribblySocket;
 
   const handleConnect = () => {

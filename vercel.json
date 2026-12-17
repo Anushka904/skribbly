@@ -1,0 +1,31 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "server": {
+      "root": ".",
+      "framework": "container",
+      "entrypoint": "Dockerfile.server"
+    },
+    "web": {
+      "root": "apps/web",
+      "framework": "vite",
+      "installCommand": "cd ../.. && corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm install --frozen-lockfile",
+      "buildCommand": "cd ../.. && pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/web build",
+      "outputDirectory": "dist"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "server"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "web"
+      }
+    }
+  ]
+}

@@ -30,6 +30,8 @@ export interface ApplicationOptions {
   maxHttpBufferSize?: number;
   /** Hard cap for concurrent Socket.IO clients in this single process. */
   maxSocketConnections?: number;
+  /** Socket.IO transport path; Vercel uses a public /api-prefixed path. */
+  socketPath?: string;
 }
 
 export interface SkribblyApplication {
@@ -128,18 +130,18 @@ export function createExpressApp(
   app.use(express.json({ limit: "32kb" }));
 
   const liveResponse = () => ({ status: "ok", service: "skribbly-server", timestamp: Date.now() });
-  app.get("/health/live", (_request, response) => {
+  app.get(["/health/live", "/api/health/live"], (_request, response) => {
     response.setHeader("Cache-Control", "no-store");
     response.status(200).json(liveResponse());
   });
-  app.get("/health/ready", (_request, response) => {
+  app.get(["/health/ready", "/api/health/ready"], (_request, response) => {
     response.setHeader("Cache-Control", "no-store");
     const ready = isReady();
     response.status(ready ? 200 : 503).json({
       status: ready ? "ready" : "not_ready", service: "skribbly-server", timestamp: Date.now(),
     });
   });
-  app.get("/health", (_request, response) => {
+  app.get(["/health", "/api/health"], (_request, response) => {
     response.setHeader("Cache-Control", "no-store");
     response.status(200).json(liveResponse());
   });
@@ -166,6 +168,7 @@ export function createApplicationServer(
   });
   const httpServer = createHttpServer(app);
   const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpServer, {
+    path: options.socketPath ?? "/socket.io",
     cors: { origin: originPolicy, methods: ["GET", "POST"] },
     transports: ["websocket", "polling"],
     maxHttpBufferSize: options.maxHttpBufferSize ?? 65_536,

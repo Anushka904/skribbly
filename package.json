@@ -2,6 +2,7 @@
   "name": "skribbly",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=22.24.0 <23"
@@ -26,5 +27,14 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@skribbly/contracts": "workspace:*",
+    "@skribbly/game-engine": "workspace:*",
+    "cors": "^2.8.5",
+    "dotenv": "^16.6.1",
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
   }
 }
