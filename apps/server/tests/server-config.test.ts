@@ -4,9 +4,9 @@ import { isAllowedSocketOrigin } from "../src/app.js";
 
 describe("server network defaults", () => {
   it("requires the configured frontend origin for production Socket.IO handshakes", () => {
-    expect(isAllowedSocketOrigin("https://skribbly.example.com", "https://skribbly.example.com", false, false)).toBe(true);
-    expect(isAllowedSocketOrigin("https://attacker.example", "https://skribbly.example.com", false, false)).toBe(false);
-    expect(isAllowedSocketOrigin(undefined, "https://skribbly.example.com", false, false)).toBe(false);
+    expect(isAllowedSocketOrigin("https://skribbly-smoke.dev", "https://skribbly-smoke.dev", false, false)).toBe(true);
+    expect(isAllowedSocketOrigin("https://attacker.example", "https://skribbly-smoke.dev", false, false)).toBe(false);
+    expect(isAllowedSocketOrigin(undefined, "https://skribbly-smoke.dev", false, false)).toBe(false);
   });
 
   it("keeps no-Origin clients and development LAN origins compatible outside production", () => {
@@ -34,6 +34,9 @@ describe("server network defaults", () => {
     "https://100.64.0.1",
     "https://[fd00::1]",
     "https://internal-server",
+    "https://skribbly.example.com",
+    "https://api.example.net",
+    "https://api.invalid",
   ])("rejects non-public production frontend origin: %s", (origin) => {
     expect(() => loadConfig({
       NODE_ENV: "production",
@@ -44,12 +47,12 @@ describe("server network defaults", () => {
   it("requires the production bind address and disables test drawing overrides", () => {
     expect(() => loadConfig({
       NODE_ENV: "production",
-      CLIENT_ORIGIN: "https://skribbly.example.com",
+      CLIENT_ORIGIN: "https://skribbly-smoke.dev",
       HOST: "127.0.0.1",
     })).toThrow(/HOST must be 0.0.0.0/);
     expect(() => loadConfig({
       NODE_ENV: "production",
-      CLIENT_ORIGIN: "https://skribbly.example.com",
+      CLIENT_ORIGIN: "https://skribbly-smoke.dev",
       GAME_DRAWING_DURATION_OVERRIDE_MS: "1000",
     })).toThrow(/must be 0 in production/);
   });
@@ -57,8 +60,8 @@ describe("server network defaults", () => {
   it("accepts a clean HTTPS origin in production", () => {
     expect(loadConfig({
       NODE_ENV: "production",
-      CLIENT_ORIGIN: "https://skribbly.example.com",
-    }).clientOrigin).toBe("https://skribbly.example.com");
+      CLIENT_ORIGIN: "https://skribbly-smoke.dev",
+    }).clientOrigin).toBe("https://skribbly-smoke.dev");
   });
 
   it("rejects paths and credentials in the configured origin", () => {

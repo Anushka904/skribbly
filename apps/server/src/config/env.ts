@@ -4,7 +4,7 @@ import { z } from "zod";
 
 dotenv.config({ path: fileURLToPath(new URL("../../../../.env", import.meta.url)) });
 
-const LOCAL_HOST_SUFFIXES = [".localhost", ".local", ".test", ".internal", ".lan", ".home", ".intranet", ".corp"];
+const LOCAL_HOST_SUFFIXES = [".localhost", ".local", ".test", ".internal", ".lan", ".home", ".intranet", ".corp", ".example", ".invalid", ".example.com", ".example.net", ".example.org", ".onion", ".arpa"];
 
 function isNonPublicIpv4(hostname: string): boolean {
   const parts = hostname.split(".");

@@ -1,5 +1,5 @@
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1"]);
-const LOCAL_HOST_SUFFIXES = [".localhost", ".local", ".test", ".internal", ".lan", ".home", ".intranet", ".corp"];
+const LOCAL_HOST_SUFFIXES = [".localhost", ".local", ".test", ".internal", ".lan", ".home", ".intranet", ".corp", ".example", ".invalid", ".example.com", ".example.net", ".example.org", ".onion", ".arpa"];
 
 function isNonPublicIpv4(hostname: string): boolean {
   const parts = hostname.split(".");

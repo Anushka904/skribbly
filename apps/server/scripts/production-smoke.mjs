@@ -10,7 +10,7 @@ import { io as createSocketClient } from "socket.io-client";
 
 const serverRoot = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
 const repositoryRoot = path.resolve(serverRoot, "../..");
-const clientOrigin = "https://smoke.skribbly.example.com";
+const clientOrigin = "https://smoke.skribbly.dev";
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function reservePort() {

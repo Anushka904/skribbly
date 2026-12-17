@@ -6,7 +6,7 @@ import { createApplicationServer, type SkribblyApplication } from "../src/app.js
 type TestSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 type Transport = "websocket" | "polling";
 
-const CLIENT_ORIGIN = "https://skribbly.example";
+const CLIENT_ORIGIN = "https://skribbly-smoke.dev";
 const applications: SkribblyApplication[] = [];
 const clients: TestSocket[] = [];
 
