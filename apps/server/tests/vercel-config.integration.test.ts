@@ -1,0 +1,51 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const configPath = fileURLToPath(new URL("../../../vercel.json", import.meta.url));
+const config = JSON.parse(readFileSync(configPath, "utf8")) as {
+  services: Record<string, {
+    root: string;
+    framework?: string;
+    entrypoint?: string;
+    outputDirectory?: string;
+    bindings?: unknown[];
+    functions?: Record<string, { maxDuration?: number }>;
+  }>;
+  rewrites: Array<{
+    source: string;
+    destination: { service: string };
+  }>;
+};
+
+describe("Vercel Services deployment configuration", () => {
+  it("defines the agreed server and web services", () => {
+    expect(Object.keys(config.services).sort()).toEqual(["server", "web"]);
+    expect(config.services.server).toMatchObject({
+      root: "apps/server",
+      framework: "express",
+      entrypoint: "src/vercel.ts",
+    });
+    expect(config.services.web).toMatchObject({
+      root: "apps/web",
+      framework: "vite",
+      outputDirectory: "dist",
+    });
+  });
+
+  it("applies the five-minute Hobby Function ceiling to the Socket.IO service", () => {
+    expect(config.services.server.functions?.["src/vercel.ts"]?.maxDuration).toBe(300);
+  });
+
+  it("exposes only the backend API prefix and the frontend catch-all", () => {
+    expect(config.rewrites).toEqual([
+      { source: "/api/(.*)", destination: { service: "server" } },
+      { source: "/(.*)", destination: { service: "web" } },
+    ]);
+  });
+
+  it("does not declare unused Vercel service bindings", () => {
+    expect(config.services.server.bindings ?? []).toEqual([]);
+    expect(config.services.web.bindings ?? []).toEqual([]);
+  });
+});
