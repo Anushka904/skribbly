@@ -70,7 +70,7 @@ Never put secrets in Vite `VITE_*` variables; they are embedded in the browser b
 - `GET /health/ready`: readiness; returns 200 while accepting work and 503 after shutdown begins. Render uses this path for its health check.
 - `GET /health`: backwards-compatible liveness endpoint used by current client diagnostics.
 
-On SIGTERM/SIGINT the process withdraws readiness, rejects new Socket.IO handshakes, disposes manager-owned timers and closes Socket.IO/HTTP connections. The app has a 25-second safety timeout; the Blueprint allows Render 30 seconds. Clients reconnect with backoff. Since state is in memory, a restart expires the room session and the UI returns home.
+On SIGTERM/SIGINT the process withdraws readiness, rejects new Socket.IO handshakes, broadcasts a `server:restarting` notice with a retry delay, disposes manager-owned timers and closes Socket.IO/HTTP connections. Browsers explicitly start a fresh Socket.IO connection after that notice because Socket.IO does not automatically reconnect following a server-initiated disconnect. The app has a 25-second safety timeout; the Blueprint allows Render 30 seconds. Clients reconnect with backoff. Since state is in memory, a restart expires the room session and the UI returns home.
 
 ## Logs and monitoring
 

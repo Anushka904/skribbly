@@ -270,6 +270,7 @@ async function main() {
   let host;
   let guest;
   let restoredHost;
+  let restartReconnectTimer = null;
 
   try {
     await waitForHttp(backendUrl + "/health/ready", backend, "Built production backend");
@@ -433,6 +434,14 @@ async function main() {
     let staleRoomSnapshots = 0;
     restoredHost.on("room:snapshot", () => { staleRoomSnapshots += 1; });
     const expired = waitForEvent(restoredHost, "room:session:expired", 20_000);
+    restoredHost.on("server:restarting", (payload) => {
+      if (restartReconnectTimer) clearTimeout(restartReconnectTimer);
+      const retryAfterMs = Math.max(500, Math.min(10_000, payload.retryAfterMs));
+      restartReconnectTimer = setTimeout(() => {
+        restartReconnectTimer = null;
+        if (!restoredHost.connected) restoredHost.connect();
+      }, retryAfterMs);
+    });
     await stopChild(backend, "Built production backend");
     backend = null;
     backend = startBackend(backendPort);
@@ -442,6 +451,7 @@ async function main() {
     assert.equal(staleRoomSnapshots, 0, "A replacement process must not restore stale room state.");
     process.stdout.write("PASS: automatic reconnect after real process restart expires stale in-memory room sessions\n");
   } finally {
+    if (restartReconnectTimer) clearTimeout(restartReconnectTimer);
     for (const socket of [host, guest, restoredHost]) socket?.disconnect();
     if (backend) await stopChild(backend, "Built production backend");
     if (preview) await stopChild(preview, "Built frontend preview", true);

@@ -10,11 +10,15 @@ const CLIENT_ORIGIN = "https://skribbly-smoke.dev";
 const applications: SkribblyApplication[] = [];
 const clients: TestSocket[] = [];
 
-async function startProductionServer(maxSocketConnections = 200): Promise<{ application: SkribblyApplication; url: string }> {
+async function startProductionServer(
+  maxSocketConnections = 200,
+  isReady: () => boolean = () => true,
+): Promise<{ application: SkribblyApplication; url: string }> {
   const application = createApplicationServer({
     clientOrigin: CLIENT_ORIGIN,
     production: true,
     maxSocketConnections,
+    isReady,
   });
   applications.push(application);
 
@@ -149,6 +153,26 @@ describe("production-style Socket.IO origin policy and in-memory restart recover
         message: "The request payload is too large.",
       },
     });
+  });
+
+  it("announces a graceful restart before readiness is withdrawn from new clients", async () => {
+    let ready = true;
+    const { application, url } = await startProductionServer(200, () => ready);
+    const activeClient = makeClient(url, { origin: CLIENT_ORIGIN });
+    await connect(activeClient);
+
+    const restartNotice = new Promise<{ retryAfterMs: number }>((resolve) => {
+      activeClient.once("server:restarting", resolve);
+    });
+    ready = false;
+    application.announceRestarting(2_500);
+
+    await expect(restartNotice).resolves.toEqual({ retryAfterMs: 2_500 });
+    expect((await fetch(url + "/health/ready")).status).toBe(503);
+
+    const lateClient = makeClient(url, { origin: CLIENT_ORIGIN });
+    await expectRejected(lateClient);
+    expect(activeClient.connected).toBe(true);
   });
 
   it("rejects new connections at the configured ceiling without dropping active players", async () => {

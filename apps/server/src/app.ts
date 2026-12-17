@@ -39,6 +39,8 @@ export interface SkribblyApplication {
   roomManager: RoomManager;
   gameSessionManager: GameSessionManager;
   drawingSessionManager: DrawingSessionManager;
+  /** Broadcasts a graceful-restart notice before the transport is closed. */
+  announceRestarting: (retryAfterMs?: number) => void;
   disposeSocketRuntime: () => void;
 }
 
@@ -220,6 +222,10 @@ export function createApplicationServer(
     roomManager: runtime.roomManager,
     gameSessionManager: runtime.gameSessionManager,
     drawingSessionManager: runtime.drawingSessionManager,
+    announceRestarting: (retryAfterMs = 2_500) => {
+      io.emit("server:restarting", { retryAfterMs });
+      log("info", "server.restarting.announced", { retryAfterMs });
+    },
     disposeSocketRuntime: runtime.dispose,
   };
 }

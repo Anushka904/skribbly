@@ -886,4 +886,5 @@ export interface ServerToClientEvents {
   "game:leaderboard:update": (payload: { gameId: string; entries: GameLeaderboardEntry[] }) => void;
   "game:hint:revealed": (payload: GameHintEvent) => void;
   "game:round:summary": (payload: GameRoundSummaryEvent) => void;
+  "server:restarting": (payload: { retryAfterMs: number }) => void;
 }

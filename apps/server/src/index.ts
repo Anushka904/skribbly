@@ -31,6 +31,9 @@ function shutdown(signal: NodeJS.Signals, exitCode = 0): void {
   if (!acceptingConnections) return;
   acceptingConnections = false;
   log("info", "server.shutdown.started", { signal });
+  // Tell browsers to schedule a fresh connection explicitly. Socket.IO does
+  // not automatically reconnect after an "io server disconnect".
+  application.announceRestarting(2_500);
   application.disposeSocketRuntime();
   const forceExit = setTimeout(() => {
     log("error", "server.shutdown.timeout", { signal });
