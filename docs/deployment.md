@@ -9,15 +9,17 @@ Use two Render services from this repository:
 
 Render supports public inbound WebSocket connections on web services and does not impose a fixed WebSocket connection duration. Deployments, platform maintenance and network failures can still interrupt an open socket, so clients must reconnect with backoff. Skribbly already uses Socket.IO's heartbeat and retry behavior. See [Render WebSockets](https://render.com/docs/websocket).
 
-The Blueprint pins the backend to **one `0.5c-512mb` paid instance (0.5 CPU / 512 MB RAM) in Singapore**. Singapore is the nearest listed Render region for an India-based launch, making it a sensible latency starting point; verify actual latency from your player locations before changing regions or scaling.
+The Blueprint pins the backend to Render's **Free** web-service compute in Singapore (512 MB RAM, one instance). Singapore is a sensible latency starting point for an India-based launch; verify actual latency from your player locations.
 
 ### Cost and free-tier decision
 
-Render currently lists its smallest paid web-service compute at **USD $7/month (512 MB RAM)**. Static sites are free to host. Workspace plan, bandwidth, tax and future pricing can change, so verify the total in the dashboard before creating services: [Render pricing](https://render.com/pricing).
+The selected setup uses **$0 Render compute**: a Free Node web service for Socket.IO and a free Static Site for the Vite frontend. No paid plan, add-on, database, domain purchase or Vercel service is required. See [Render pricing](https://render.com/pricing).
 
-Do **not** use a Free Render web service for public multiplayer production. Free instances spin down after 15 minutes without inbound HTTP requests or WebSocket messages, take about a minute to wake, may restart, and have ephemeral local files. Render explicitly says Free instances are not for production: [Free instance limitations](https://render.com/docs/free). A paid `0.5c-512mb` instance avoids idle spin-down but remains one process with in-memory game state.
+The backend Free instance has 512 MB RAM and receives 750 instance-hours per month, shared across Free web services in the workspace. It spins down after 15 minutes without inbound HTTP requests or WebSocket messages. The next request or new socket connection can take about a minute to wake it. Free instances may restart at any time, have no persistent disk, and are limited to one instance. Render describes Free compute as intended for hobby projects and previews, not production: [Free instance limitations](https://render.com/docs/free).
 
-Vercel is a reasonable alternative for the static Vite frontend, but keep Socket.IO on a persistent Node host rather than moving it into serverless request functions.
+Active Skribbly sessions exchange WebSocket traffic, which keeps the Free service awake while messages continue; when the game is idle and no inbound traffic arrives, the service can sleep. Players may see a cold-start delay when they next open the app. Free bandwidth and build-pipeline quotas also apply. If a workspace has a payment method, over-limit usage may result in charges; keep an eye on the Render Billing / Monthly Included Usage page and do not upgrade the service. The free tier is suitable for a portfolio/demo launch, but it is not always-on hosting.
+
+Keep Socket.IO on the Node web service rather than moving it into Vercel serverless functions.
 
 ## State and scaling
 
@@ -97,7 +99,7 @@ This guide is preparation only. No Render service has been created and no live d
 
 1. Review PR #7 and all follow-up commits; merge only after approval and required CI checks.
 2. In Render, select **New → Blueprint**, connect `Anushka904/skribbly`, and select `main`. Review both proposed services and costs before applying.
-3. Confirm `skribbly-server` uses the Node runtime, the `0.5c-512mb` paid compute plan, Singapore region, one instance, and auto-deploy disabled.
+3. Confirm `skribbly-server` uses the Node runtime, the **Free** compute plan, Singapore region, one instance, and auto-deploy disabled.
 4. Configure backend environment: `NODE_ENV=production`, `HOST=0.0.0.0`, the exact frontend `CLIENT_ORIGIN`, and the socket-limit values above. Let Render set `PORT`.
 5. Deploy the backend manually. Verify `https://<backend-host>/health/live` and `/health/ready` both return 200.
 6. Confirm the static site publishes `apps/web/dist`, uses Node `22.24.0`, and has `SKRIBBLY_DEPLOY_TARGET=production`.
