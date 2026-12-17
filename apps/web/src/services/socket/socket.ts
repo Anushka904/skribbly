@@ -26,6 +26,7 @@ import { useRoomStore } from "@/stores/roomStore";
 import { useGameStore } from "@/stores/gameStore";
 import { navigate } from "@/services/router";
 import { resolveSocketServerUrl } from "./resolveSocketServerUrl";
+import { createRestartReconnectScheduler } from "./restartReconnect";
 
 type SkribblySocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -33,12 +34,7 @@ const ROOM_SESSION_KEY = "skribbly-room-session";
 const ROOM_PLAYER_KEY = "skribbly-room-player";
 let socket: SkribblySocket | null = null;
 let chatHistoryLoadedForGame: string | null = null;
-let restartReconnectTimer: ReturnType<typeof setTimeout> | null = null;
-
-function clearRestartReconnectTimer(): void {
-  if (restartReconnectTimer) clearTimeout(restartReconnectTimer);
-  restartReconnectTimer = null;
-}
+const restartReconnectScheduler = createRestartReconnectScheduler();
 
 function getServerUrl(): string {
   return resolveSocketServerUrl(
@@ -135,7 +131,7 @@ export function connectSocket(): SkribblySocket {
   }) as SkribblySocket;
 
   const handleConnect = () => {
-    clearRestartReconnectTimer();
+    restartReconnectScheduler.cancel();
     const connectedAt = Date.now();
     const currentStore = useAppStore.getState();
     currentStore.setConnectionStatus("connected");
@@ -202,17 +198,16 @@ export function connectSocket(): SkribblySocket {
   instance.on("pong", handlePong);
   instance.on("server:error", handleServerError);
   instance.on("server:restarting", (payload) => {
-    clearRestartReconnectTimer();
     useAppStore.getState().setConnectionStatus("reconnecting");
     useAppStore.getState().setConnectionError("Skribbly is restarting for an update. Reconnecting automatically...");
     // Remove the old match view while the process is being replaced. The saved
     // token is kept until the new process confirms that its in-memory session expired.
     useGameStore.getState().clearGame();
-    const retryAfterMs = Math.max(500, Math.min(10_000, payload.retryAfterMs));
-    restartReconnectTimer = setTimeout(() => {
-      restartReconnectTimer = null;
-      if (socket === instance && !instance.connected) instance.connect();
-    }, retryAfterMs);
+    restartReconnectScheduler.schedule(
+      payload.retryAfterMs,
+      () => socket === instance && !instance.connected,
+      () => instance.connect(),
+    );
   });
   instance.on("room:snapshot", (snapshot) => {
     useRoomStore.getState().setSnapshot(snapshot);
@@ -331,7 +326,7 @@ export function connectSocket(): SkribblySocket {
 }
 
 export function disconnectSocket(): void {
-  clearRestartReconnectTimer();
+  restartReconnectScheduler.cancel();
   if (!socket) return;
 
   socket.off("connect");
@@ -375,7 +370,7 @@ export function getSocket(): SkribblySocket | null {
 
 /** Force a fresh connection attempt, cancelling any stale auto-reconnect cycle. */
 export function reconnectSocket(): void {
-  clearRestartReconnectTimer();
+  restartReconnectScheduler.cancel();
   if (!socket) {
     connectSocket();
     return;
