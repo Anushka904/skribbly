@@ -259,6 +259,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       '@types/cors':
         specifier: ^2.8.19
         version: 2.8.19
