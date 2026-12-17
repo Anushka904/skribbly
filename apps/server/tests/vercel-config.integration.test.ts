@@ -12,7 +12,7 @@ const config = JSON.parse(readFileSync(configPath, "utf8")) as {
     entrypoint?: string;
     outputDirectory?: string;
     bindings?: unknown[];
-    functions?: Record<string, { maxDuration?: number }>;
+    functions?: Record<string, { maxDuration?: number; includeFiles?: string }>;
   }>;
   rewrites: Array<{
     source: string;
@@ -24,6 +24,7 @@ const rootPackage = JSON.parse(readFileSync(rootPackagePath, "utf8")) as {
   dependencies?: Record<string, string>;
 };
 const serverPackage = JSON.parse(readFileSync(serverPackagePath, "utf8")) as {
+  type?: string;
   scripts?: Record<string, string>;
   devDependencies?: Record<string, string>;
 };
@@ -45,6 +46,11 @@ describe("Vercel Services deployment configuration", () => {
 
   it("applies the five-minute Hobby Function ceiling to the bundled Socket.IO service", () => {
     expect(config.services.server.functions?.["src/vercel.entry.mjs"]?.maxDuration).toBe(300);
+  });
+
+  it("includes the server package manifest for ESM module interpretation", () => {
+    expect(config.services.server.functions?.["src/vercel.entry.mjs"]?.includeFiles).toBe("package.json");
+    expect(serverPackage.type).toBe("module");
   });
 
   it("builds a self-contained ESM bundle containing the backend runtime packages", () => {
