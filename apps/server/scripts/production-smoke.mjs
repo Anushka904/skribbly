@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import process from "node:process";
 import { createServer } from "node:net";
-import { fileURLToPath } from "node:url";
+import { clearTimeout, setTimeout } from "node:timers";
+import { fileURLToPath, URL } from "node:url";
 import path from "node:path";
 import { io as createSocketClient } from "socket.io-client";
 
@@ -39,7 +42,7 @@ async function waitForHttp(url, child, label, timeoutMs = 15_000) {
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(label + " exited early: " + child.outputTail);
     try {
-      const response = await fetch(url, { cache: "no-store" });
+      const response = await globalThis.fetch(url, { cache: "no-store" });
       if (response.ok) return response;
       lastError = "HTTP " + response.status;
     } catch (error) {
@@ -120,7 +123,7 @@ async function ack(socket, eventName, payload) {
 }
 
 async function stopChild(child, label, allowSigterm = false) {
-  if (!child || child.exitCode !== null) return;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const exit = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(label + " did not exit after SIGTERM. " + child.outputTail)), 12_000);
     child.once("exit", (code, signal) => {
@@ -171,7 +174,7 @@ async function runTurn(drawer, guesser, options, gameId, players, nextEvent) {
   guesser.off("game:word:private", leakListener);
   assert.equal(leaks.length, 0, "The private word must not be broadcast to the other player.");
 
-  const strokeId = crypto.randomUUID();
+  const strokeId = randomUUID();
   const strokeEvent = waitForEvent(guesser, "drawing:stroke");
   const pointsEvent = waitForEvent(guesser, "drawing:stroke:points");
   const endEvent = waitForEvent(guesser, "drawing:stroke:end");
@@ -203,7 +206,7 @@ async function runTurn(drawer, guesser, options, gameId, players, nextEvent) {
   assert.equal(undone.ok, true);
   assert.equal((await undoEvent).targetStrokeId, strokeId);
 
-  const eraserId = crypto.randomUUID();
+  const eraserId = randomUUID();
   const eraserStartEvent = waitForEvent(guesser, "drawing:stroke");
   const eraserEndEvent = waitForEvent(guesser, "drawing:stroke:end");
   const eraserStart = await ack(drawer, "drawing:stroke:start", {
@@ -263,12 +266,11 @@ async function main() {
   let host;
   let guest;
   let restoredHost;
-  let expiredClient;
 
   try {
     await waitForHttp(backendUrl + "/health/ready", backend, "Built production backend");
-    assert.equal((await fetch(backendUrl + "/health/live")).status, 200);
-    assert.equal((await fetch(backendUrl + "/health")).status, 200);
+    assert.equal((await globalThis.fetch(backendUrl + "/health/live")).status, 200);
+    assert.equal((await globalThis.fetch(backendUrl + "/health")).status, 200);
     console.log("PASS: built backend liveness, readiness and compatibility health endpoint");
 
     const home = await waitForHttp(frontendUrl + "/", preview, "Built production frontend");
@@ -276,10 +278,10 @@ async function main() {
     assert.match(html, /<html/i);
     const scriptPath = html.match(/src="([^"]+\.js)"/)?.[1];
     assert.ok(scriptPath, "Frontend HTML must reference a bundled JavaScript asset.");
-    const script = await fetch(new URL(scriptPath, frontendUrl));
+    const script = await globalThis.globalThis.fetch(new URL(scriptPath, frontendUrl));
     assert.equal(script.status, 200);
     assert.match(script.headers.get("content-type") || "", /javascript/i);
-    const deepLink = await fetch(frontendUrl + "/room/ABC234");
+    const deepLink = await globalThis.fetch(frontendUrl + "/room/ABC234");
     assert.equal(deepLink.status, 200);
     assert.match(await deepLink.text(), /<html/i);
     console.log("PASS: built frontend, JavaScript asset and SPA invitation-route fallback");
@@ -380,13 +382,13 @@ async function main() {
     assert.equal(restoredHost.connected, true);
     console.log("PASS: automatic reconnect after real process restart expires stale in-memory room sessions");
   } finally {
-    for (const socket of [host, guest, restoredHost, expiredClient]) socket?.disconnect();
+    for (const socket of [host, guest, restoredHost]) socket?.disconnect();
     if (backend) await stopChild(backend, "Built production backend");
     if (preview) await stopChild(preview, "Built frontend preview", true);
   }
 }
 
 main().catch((error) => {
-  console.error("Production smoke test failed:", error instanceof Error ? error.stack : String(error));
+  process.stderr.write("Production smoke test failed: " + (error instanceof Error ? error.stack : String(error)) + "\n");
   process.exitCode = 1;
 });
