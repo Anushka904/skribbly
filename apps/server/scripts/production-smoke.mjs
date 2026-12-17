@@ -271,20 +271,20 @@ async function main() {
     await waitForHttp(backendUrl + "/health/ready", backend, "Built production backend");
     assert.equal((await globalThis.fetch(backendUrl + "/health/live")).status, 200);
     assert.equal((await globalThis.fetch(backendUrl + "/health")).status, 200);
-    console.log("PASS: built backend liveness, readiness and compatibility health endpoint");
+    process.stdout.write("PASS: built backend liveness, readiness and compatibility health endpoint\n");
 
     const home = await waitForHttp(frontendUrl + "/", preview, "Built production frontend");
     const html = await home.text();
     assert.match(html, /<html/i);
     const scriptPath = html.match(/src="([^"]+\.js)"/)?.[1];
     assert.ok(scriptPath, "Frontend HTML must reference a bundled JavaScript asset.");
-    const script = await globalThis.globalThis.fetch(new URL(scriptPath, frontendUrl));
+    const script = await globalThis.fetch(new URL(scriptPath, frontendUrl));
     assert.equal(script.status, 200);
     assert.match(script.headers.get("content-type") || "", /javascript/i);
     const deepLink = await globalThis.fetch(frontendUrl + "/room/ABC234");
     assert.equal(deepLink.status, 200);
     assert.match(await deepLink.text(), /<html/i);
-    console.log("PASS: built frontend, JavaScript asset and SPA invitation-route fallback");
+    process.stdout.write("PASS: built frontend, JavaScript asset and SPA invitation-route fallback\n");
 
     host = await connectClient(backendUrl, "websocket");
     guest = await connectClient(backendUrl, "polling");
@@ -342,14 +342,14 @@ async function main() {
     assert.equal(finalSnapshot.phase, "GAME_OVER");
     assert.equal(finalSnapshot.finalStandings.length, 2);
     assert.equal(finalSnapshot.finalStandings.every((entry) => Number.isSafeInteger(entry.score) && entry.score >= 0), true);
-    console.log("PASS: two-client authoritative match, private words, drawing sync, undo, eraser, clear, chat, guesses and final standings");
+    process.stdout.write("PASS: two-client authoritative match, private words, drawing sync, undo, eraser, clear, chat, guesses and final standings\n");
 
     const lobbyEvent = waitForEvent(guest, "game:lobby");
     const lobby = await ack(host, "game:reset", { gameId: started.snapshot.gameId, mode: "lobby" });
     assert.equal(lobby.ok, true);
     await lobbyEvent;
     assert.equal(lobby.mode, "lobby");
-    console.log("PASS: host-authorized return to lobby");
+    process.stdout.write("PASS: host-authorized return to lobby\n");
 
     host.disconnect();
     restoredHost = createSocketClient(backendUrl, {
@@ -368,7 +368,7 @@ async function main() {
     restoredHost.connect();
     await reconnected;
     assert.equal((await restoredRoom).roomCode, created.room.roomCode);
-    console.log("PASS: live-process session restoration");
+    process.stdout.write("PASS: live-process session restoration\n");
 
     // Keep the restored client connected while the real process is replaced.
     // Socket.IO's own reconnect backoff must re-establish the transport; the
@@ -380,7 +380,7 @@ async function main() {
     await waitForHttp(backendUrl + "/health/ready", backend, "Replacement production backend");
     assert.match((await expired).reason, /session is no longer available/i);
     assert.equal(restoredHost.connected, true);
-    console.log("PASS: automatic reconnect after real process restart expires stale in-memory room sessions");
+    process.stdout.write("PASS: automatic reconnect after real process restart expires stale in-memory room sessions\n");
   } finally {
     for (const socket of [host, guest, restoredHost]) socket?.disconnect();
     if (backend) await stopChild(backend, "Built production backend");
