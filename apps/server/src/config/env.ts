@@ -11,18 +11,18 @@ function isNonPublicIpv4(hostname: string): boolean {
   if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part))) return false;
   const octets = parts.map(Number);
   if (octets.some((part) => part < 0 || part > 255)) return false;
-  const [first, second] = octets;
+  const [first, second, third] = octets;
   return first === 0 || first === 10 || first === 127
     || (first === 100 && second !== undefined && second >= 64 && second <= 127)
     || (first === 169 && second === 254)
     || (first === 172 && second !== undefined && second >= 16 && second <= 31)
     || (first === 192 && (
-      second === 0 || second === 2 || second === 88 || second === 168
+      second === 0 || second === 168 || (second === 88 && third === 99)
     ))
     || (first === 198 && (
-      second === 18 || second === 19 || second === 51
+      second === 18 || second === 19 || (second === 51 && third === 100)
     ))
-    || (first === 203 && second === 0)
+    || (first === 203 && second === 0 && third === 113)
     || (first !== undefined && first >= 224);
 }
 
