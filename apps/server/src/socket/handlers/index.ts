@@ -304,7 +304,10 @@ export function registerSocketHandlers(
           games.onPlayerRemoved(roomId, playerId);
           drawingSessions.onPlayerRemoved(roomId, playerId);
         }
-        if (roomId && !result.room) drawingSessions.onRoomClosed(roomId);
+        if (roomId && !result.room) {
+          log("info", "room.closed", { roomId, reason: "last_player_left" });
+          drawingSessions.onRoomClosed(roomId);
+        }
         if (result.room && roomId) {
           emitRoomSnapshot(io, rooms, roomId, result.room);
           if (player) {
@@ -508,6 +511,7 @@ socket.on("disconnect", (reason) => {
         games.onPlayerRemoved(disconnected.roomId, disconnected.playerId);
         drawingSessions.onPlayerRemoved(disconnected.roomId, disconnected.playerId);
         if (removed.closed) {
+          log("info", "room.closed", { roomId: removed.roomId, reason: "empty_room_expired" });
           drawingSessions.onRoomClosed(removed.roomId);
           io.to(socketRoom(removed.roomId)).emit("room:closed", {
             roomCode: removed.roomCode,

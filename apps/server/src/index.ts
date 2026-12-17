@@ -27,7 +27,7 @@ const application = createApplicationServer({
 application.httpServer.listen(config.port, config.host, () => {
   log("info", "server.started", { environment: config.nodeEnv, host: config.host, port: config.port, instanceCount: 1 });
 });
-function shutdown(signal: NodeJS.Signals): void {
+function shutdown(signal: NodeJS.Signals, exitCode = 0): void {
   if (!acceptingConnections) return;
   acceptingConnections = false;
   log("info", "server.shutdown.started", { signal });
@@ -40,8 +40,20 @@ function shutdown(signal: NodeJS.Signals): void {
   application.io.close(() => {
     clearTimeout(forceExit);
     log("info", "server.shutdown.completed", { signal });
-    process.exitCode = 0;
+    process.exitCode = exitCode;
   });
 }
 process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGTERM", () => shutdown("SIGTERM"));
+
+process.once("uncaughtException", (error: Error) => {
+  log("error", "process.uncaught_exception", { errorName: error.name });
+  shutdown("SIGTERM", 1);
+});
+
+process.once("unhandledRejection", (reason: unknown) => {
+  log("error", "process.unhandled_rejection", {
+    reasonType: reason instanceof Error ? reason.name : typeof reason,
+  });
+  shutdown("SIGTERM", 1);
+});
