@@ -1,91 +1,58 @@
-# Vercel Hobby migration — implementation status
+# Skribbly — Vercel Hobby deployment
 
-This branch is an in-progress migration. It is intentionally not a production release and must not be deployed until the persistence and multi-instance work below is complete.
+## Hosting layout
 
-## Confirmed target
+- Vercel project: `skribbly`.
+- `server`: Node.js Socket.IO server in the Vercel Container Runtime, publicly routed under `/api/*`.
+- `web`: Vite frontend, publicly routed under `/*`.
+- The container builds from the monorepo root so it can include the contracts and game-engine workspace packages.
+- Render remains available as the rollback deployment. This migration branch does not modify `main`.
 
-- One Vercel Services project named `skribbly`.
-- `server`: Express 5 / Socket.IO backend, public at `/api/*`.
-- `web`: Vite frontend, public at `/`.
-- No Vercel service-to-service bindings. The browser uses the same-origin public route; Redis is an external data service.
-- Vercel Hobby only. No paid Vercel features or paid hosting services.
-- Existing Render deployment remains the rollback target.
+## Vercel settings
 
-## Vercel routing and transport
+The root `vercel.json` defines both services and routes the browser's same-origin requests to the appropriate service.
 
-The root `vercel.json` defines the two services. The backend entrypoint is `apps/server/src/vercel.ts`; unlike the local `src/index.ts`, it exports the HTTP server and never calls `listen()`.
-
-The public Socket.IO endpoint is:
-
-```text
-/api/socket-io/socket.io
-```
-
-The Vercel browser build must set:
+The browser build uses:
 
 ```text
 SKRIBBLY_DEPLOY_TARGET=vercel
 VITE_SERVER_URL=same-origin
 ```
 
-In this mode the client connects to `window.location.origin`, uses the Vercel Socket.IO path and requests only the WebSocket transport. Local development remains unchanged and continues to use the configured local backend URL and polling-first transport.
+The container starts `apps/server/dist/index.js`, binds to `0.0.0.0:$PORT`, and configures Socket.IO at:
 
-The backend accepts health probes at both the existing local paths and the Vercel paths:
+```text
+/api/socket-io/socket.io
+```
 
-- `/health`, `/health/live`, `/health/ready`
-- `/api/health`, `/api/health/live`, `/api/health/ready`
+The server derives the client origin from Vercel's deployment environment variables; `CLIENT_ORIGIN` is used as a fallback. Local development continues to use its existing Node server and Socket.IO path.
 
-Production and Preview must each have a correct `CLIENT_ORIGIN`. If it is not explicitly configured, the Vercel entrypoint derives it from Vercel's deployment URL variables. Set `NODE_ENV=production` for the Vercel server service.
+## Free-plan limits
 
-## Critical release blocker: durable multiplayer state is not implemented yet
+Vercel lists Hobby at $0/month. The current included Fluid Compute limits are 4 active CPU hours, 360 GB-hours of provisioned memory and 1 million Function invocations; the Container Registry includes 10 GB. Hobby projects are paused when included usage limits are exceeded rather than automatically switching to Pro billing. These quotas are shared at the team level and are not unlimited. Monitor usage in Vercel before sharing the game widely.
 
-The existing product managers are process-local:
+## Important multiplayer limitation
 
-- `RoomManager` owns room, code, player, session-token and socket-membership Maps.
-- `GameSessionManager` owns active game sessions, clocks, scheduled phase tasks, chat, scores, participants and frozen standings.
-- `DrawingSessionManager` owns drawing history, sequence numbers, active strokes, duplicate protection and rate-limit buckets.
+The current authoritative managers are still in-memory:
 
-Adding a Socket.IO Redis adapter by itself would only distribute Socket.IO broadcasts. It would not make these authoritative manager Maps durable or shared. Do not deploy the application as a working multiplayer product until the managers use shared state and all mutation paths have been made safe across instances.
+- `RoomManager`: room codes, session tokens, membership and host/readiness state.
+- `GameSessionManager`: match state, scores, chat, phase deadlines and standings.
+- `DrawingSessionManager`: strokes, operation sequence, undo history and deduplication.
 
-The Redis persistence phase must cover:
+The Container Runtime fixes the server packaging/runtime mismatch, but it does not turn these Maps into shared Redis state. Vercel may run multiple container instances, and an instance restart loses its in-memory rooms and games. Cross-instance multiplayer and reliable recovery still require a shared Redis-backed state repository, atomic mutations and cross-instance Socket.IO fan-out. The current Upstash credentials are configured server-side but are not yet consumed by these managers.
 
-1. Room codes, membership, session-token lookup, host and readiness changes.
-2. Authoritative game snapshot, private drawer state, scores, word selection and participant standings.
-3. Drawing operations, sequence high-water marks, active stroke cancellation, undo and clear barriers.
-4. Absolute phase deadlines and deterministic recovery after a Function restart; do not rely on an in-memory timer as the source of truth.
-5. Atomic/idempotent command handling so two Function instances cannot apply the same mutation twice or make conflicting state transitions.
-6. Cross-instance Socket.IO event fan-out and player presence/heartbeat expiry.
-7. Reconnection and full room/game/drawing restoration after forced disconnect, reload, deployment rollover or the 300-second Function lifetime.
+Do not describe cross-instance multiplayer, restart recovery or production game durability as verified until that work and the corresponding tests are complete.
 
-Use the existing free Upstash Redis database only after the adapter and concurrency model have been implemented. Keep all Upstash credentials in server-side Vercel environment variables; never expose them via `VITE_*`.
+## Release verification
 
-## Environment variables for a later Vercel preview
+- Build the Vercel Container service and Vite web service.
+- Confirm `/api/health` returns HTTP 200.
+- Confirm the WebSocket handshake succeeds at `/api/socket-io/socket.io`.
+- Exercise create/join/ready/start, drawing/eraser/undo, chat/guess scoring, reconnect, round completion and podium.
+- Test more than one concurrent game session and test instance termination/reconnect after the Redis state layer is implemented.
 
-Server service:
+## Cost and rollback policy
 
-- `NODE_ENV=production`
-- `CLIENT_ORIGIN` — exact HTTPS origin for the deployed browser client (or use Vercel deployment URL derivation in the server entrypoint).
-- Existing `SOCKET_*` and `GAME_*` settings from `.env.example`.
-- Redis server-side credentials once the persistent repository implementation is ready.
-
-Web service:
-
-- `SKRIBBLY_DEPLOY_TARGET=vercel`
-- `VITE_SERVER_URL=same-origin`
-
-Do not set `PORT` or `HOST` for the Vercel Function entrypoint. Those remain relevant to the local Node server only.
-
-## Required verification before any deployment
-
-- Validate the Vercel Services configuration and independently build both services from the workspace lockfile.
-- Run `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:e2e` and `pnpm build`.
-- Run E2E against Vercel's local Services runtime (`vercel dev`) with at least two independent browser contexts.
-- Verify WebSocket-only handshakes at `/api/socket-io/socket.io`.
-- Exercise create/join/ready/start, private word visibility, drawer rotation, drawing/eraser/undo, chat/guess scoring, round completion and podium.
-- Force WebSocket termination and reconnect a client to a different Function instance; verify complete Redis-backed recovery.
-- Exercise two Function instances concurrently and verify atomic game/drawing mutations and cross-instance broadcasts.
-- Verify Vercel preview deployment and public production-equivalent behavior before considering a production release.
-
-## Deployment policy
-
-Do not create a production deployment from this branch while the durable multiplayer-state blocker remains. Do not change, pause or delete Render. Do not enable paid plans, trials, add-ons or billing.
+- Stay on Vercel Hobby and Upstash Free.
+- Do not add a payment method, start a trial, or enable paid upgrades.
+- Render remains untouched until the Vercel version is verified.
