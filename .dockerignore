@@ -1,0 +1,11 @@
+.git
+.vercel
+**/node_modules
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+**/playwright/.cache
+.env
+.env.*
+!.env.example
