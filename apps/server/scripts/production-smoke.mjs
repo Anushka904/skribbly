@@ -257,6 +257,40 @@ async function runTurn(drawer, guesser, options, gameId, players, nextEvent) {
   return {};
 }
 
+async function playFullMatch(initialOptions, gameId, players) {
+  let current = initialOptions;
+  let previousDrawer = null;
+  let finalSnapshot = null;
+
+  // Two configured rounds with two players means four drawer turns.
+  for (let turn = 0; turn < 4; turn += 1) {
+    const drawer = current.socket;
+    if (previousDrawer) {
+      assert.notEqual(drawer, previousDrawer, "The drawer should rotate after each turn.");
+    }
+    previousDrawer = drawer;
+    const guesser = drawer === players[0] ? players[1] : players[0];
+    const result = await runTurn(
+      drawer,
+      guesser,
+      current.payload,
+      gameId,
+      players,
+      turn === 3 ? "game:finished" : "game:word:options",
+    );
+
+    if (turn === 3) {
+      assert.ok(result.finished);
+      finalSnapshot = result.finished.payload;
+    } else {
+      assert.ok(result.next);
+      current = result.next;
+    }
+  }
+
+  return finalSnapshot;
+}
+
 async function main() {
   const backendPort = await reservePort();
   const frontendPort = await reservePort();
@@ -315,7 +349,7 @@ async function main() {
     }
     assert.equal((await ack(host, "room:settings:update", {
       settings: {
-        rounds: 1, wordChoices: 3, hints: 2, gameMode: "combination",
+        rounds: 2, wordChoices: 3, hints: 2, gameMode: "combination",
         customWords: ["paperkite", "starfruit", "bluewhale"], customOnly: true,
       },
     })).ok, true);
@@ -328,22 +362,11 @@ async function main() {
     const playerIdFor = (socket) => socket === host ? hostPlayerId : guestPlayerId;
     assert.equal(playerIdFor(firstOptions.socket), started.snapshot.drawerPlayerId);
 
-    const firstDrawer = firstOptions.socket;
-    const firstGuesser = firstDrawer === host ? guest : host;
-    const secondTurn = await runTurn(
-      firstDrawer, firstGuesser, firstOptions.payload, started.snapshot.gameId,
-      [host, guest], "game:word:options",
+    const finalSnapshot = await playFullMatch(
+      firstOptions,
+      started.snapshot.gameId,
+      [host, guest],
     );
-    assert.ok(secondTurn.next);
-    assert.notEqual(secondTurn.next.socket, firstDrawer, "Drawer order should rotate to the other player.");
-    const secondDrawer = secondTurn.next.socket;
-    const secondGuesser = secondDrawer === host ? guest : host;
-
-    const completed = await runTurn(
-      secondDrawer, secondGuesser, secondTurn.next.payload, started.snapshot.gameId,
-      [host, guest], "game:finished",
-    );
-    const finalSnapshot = completed.finished.payload;
     assert.equal(finalSnapshot.phase, "GAME_OVER");
     assert.equal(finalSnapshot.finalStandings.length, 2);
     assert.equal(finalSnapshot.finalStandings.every((entry) => Number.isSafeInteger(entry.score) && entry.score > 0), true);
@@ -358,28 +381,12 @@ async function main() {
     assert.equal(rematch.mode, "rematch");
     const rematchOptions = await rematchOptionsPromise;
     assert.equal(rematchOptions.payload.gameId, rematch.snapshot.gameId);
-    const rematchDrawer = rematchOptions.socket;
-    const rematchGuesser = rematchDrawer === host ? guest : host;
-    const rematchNextTurn = await runTurn(
-      rematchDrawer,
-      rematchGuesser,
-      rematchOptions.payload,
+    const rematchFinalSnapshot = await playFullMatch(
+      rematchOptions,
       rematch.snapshot.gameId,
       [host, guest],
-      "game:word:options",
     );
-    assert.ok(rematchNextTurn.next);
-    const rematchSecondDrawer = rematchNextTurn.next.socket;
-    const rematchSecondGuesser = rematchSecondDrawer === host ? guest : host;
-    const rematchFinished = await runTurn(
-      rematchSecondDrawer,
-      rematchSecondGuesser,
-      rematchNextTurn.next.payload,
-      rematch.snapshot.gameId,
-      [host, guest],
-      "game:finished",
-    );
-    assert.equal(rematchFinished.finished.payload.phase, "GAME_OVER");
+    assert.equal(rematchFinalSnapshot.phase, "GAME_OVER");
     process.stdout.write("PASS: host-authorized Play again creates a fresh authoritative game\n");
 
     const lobbyEvent = waitForEvent(guest, "game:lobby");
