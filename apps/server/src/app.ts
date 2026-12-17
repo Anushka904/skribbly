@@ -114,6 +114,8 @@ export function createExpressApp(
     response.setHeader("X-Frame-Options", "DENY");
     response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    // API and error responses may contain transient session/game state; never cache them.
+    response.setHeader("Cache-Control", "no-store");
     if (production && request.secure) response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     next();
   });
