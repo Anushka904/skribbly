@@ -50,4 +50,5 @@ log("info", "server.vercel.initialized", {
 });
 
 // Vercel requires the Node HTTP server to be the default export for WebSockets.
-export default application.httpServer;
+const vercelHttpServer: unknown = application.httpServer;
+export default vercelHttpServer;
