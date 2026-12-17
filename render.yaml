@@ -14,7 +14,7 @@ services:
     maxShutdownDelaySeconds: 30
     envVars:
       - key: NODE_VERSION
-        value: 22.13.0
+        value: 22.24.0
       - key: NODE_ENV
         value: production
       - key: HOST
@@ -46,7 +46,7 @@ services:
     staticPublishPath: apps/web/dist
     envVars:
       - key: NODE_VERSION
-        value: 22.13.0
+        value: 22.24.0
       - key: SKRIBBLY_DEPLOY_TARGET
         value: production
       - key: VITE_SERVER_URL

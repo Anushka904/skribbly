@@ -100,7 +100,7 @@ This guide is preparation only. No Render service has been created and no live d
 3. Confirm `skribbly-server` uses the Node runtime, the `0.5c-512mb` paid compute plan, Singapore region, one instance, and auto-deploy disabled.
 4. Configure backend environment: `NODE_ENV=production`, `HOST=0.0.0.0`, the exact frontend `CLIENT_ORIGIN`, and the socket-limit values above. Let Render set `PORT`.
 5. Deploy the backend manually. Verify `https://<backend-host>/health/live` and `/health/ready` both return 200.
-6. Confirm the static site publishes `apps/web/dist`, uses Node `22.13.0`, and has `SKRIBBLY_DEPLOY_TARGET=production`.
+6. Confirm the static site publishes `apps/web/dist`, uses Node `22.24.0`, and has `SKRIBBLY_DEPLOY_TARGET=production`.
 7. Set static build variable `VITE_SERVER_URL=https://<backend-host>` (origin only, no path). Set backend `CLIENT_ORIGIN=https://<frontend-host>` (exact origin). Rebuild the frontend after setting it.
 8. Confirm production assets do not point to localhost, loopback or a LAN IP. Review CSP report-only violations and headers.
 9. Open the public frontend in two independent browser contexts/devices. Verify socket connection, room creation, invite joining, chat, drawing/eraser/undo, score sync, final podium, Play again and Back to lobby.
