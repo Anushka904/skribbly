@@ -5,7 +5,7 @@
       "root": "apps/server",
       "framework": "express",
       "entrypoint": "src/vercel.ts",
-      "installCommand": "corepack prepare pnpm@12.29.0 --activate && pnpm install --frozen-lockfile",
+      "installCommand": "corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm install --frozen-lockfile",
       "buildCommand": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/server build",
       "functions": {
         "src/vercel.ts": {
@@ -16,7 +16,7 @@
     "web": {
       "root": "apps/web",
       "framework": "vite",
-      "installCommand": "corepack prepare pnpm@12.29.0 --activate && pnpm install --frozen-lockfile",
+      "installCommand": "corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm install --frozen-lockfile",
       "buildCommand": "pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/web build",
       "outputDirectory": "dist"
     }
