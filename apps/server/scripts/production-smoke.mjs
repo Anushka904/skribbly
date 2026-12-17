@@ -157,7 +157,13 @@ async function stopChild(child, label, allowSigterm = false) {
   });
   signalProcessGroup(child, "SIGTERM");
   const result = await exit;
-  if (result.code !== 0 && !(allowSigterm && result.signal === "SIGTERM")) {
+  // Node tools sometimes translate a handled POSIX SIGTERM into the
+  // conventional 128 + signal exit code (143) instead of exposing signalCode.
+  const expectedTermination = allowSigterm && (
+    result.signal === "SIGTERM"
+    || (process.platform !== "win32" && result.code === 128 + 15)
+  );
+  if (result.code !== 0 && !expectedTermination) {
     throw new Error(label + " exited unexpectedly: " + JSON.stringify(result) + ". " + child.outputTail);
   }
 }
