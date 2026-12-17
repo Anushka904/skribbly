@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const configPath = fileURLToPath(new URL("../../../vercel.json", import.meta.url));
+const rootPackagePath = fileURLToPath(new URL("../../../package.json", import.meta.url));
 const config = JSON.parse(readFileSync(configPath, "utf8")) as {
   services: Record<string, {
     root: string;
@@ -17,6 +18,7 @@ const config = JSON.parse(readFileSync(configPath, "utf8")) as {
     destination: { service: string };
   }>;
 };
+const rootPackage = JSON.parse(readFileSync(rootPackagePath, "utf8")) as { type?: string };
 
 describe("Vercel Services deployment configuration", () => {
   it("defines the agreed server and web services", () => {
@@ -37,8 +39,9 @@ describe("Vercel Services deployment configuration", () => {
     expect(config.services.server.functions?.["src/vercel.ts"]?.maxDuration).toBe(300);
   });
 
-  it("includes the server package manifest so Node interprets the bundle as ESM", () => {
+  it("includes the root package manifest and marks its module scope as ESM", () => {
     expect(config.services.server.functions?.["src/vercel.ts"]?.includeFiles).toBe("package.json");
+    expect(rootPackage.type).toBe("module");
   });
 
   it("exposes only the backend API prefix and the frontend catch-all", () => {
