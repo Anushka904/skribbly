@@ -4,6 +4,43 @@ import { z } from "zod";
 
 dotenv.config({ path: fileURLToPath(new URL("../../../../.env", import.meta.url)) });
 
+const LOCAL_HOST_SUFFIXES = [".localhost", ".local", ".test", ".internal", ".lan", ".home", ".intranet", ".corp"];
+
+function isNonPublicIpv4(hostname: string): boolean {
+  const parts = hostname.split(".");
+  if (parts.length !== 4 || parts.some((part) => !/^\\d{1,3}$/.test(part))) return false;
+  const octets = parts.map(Number);
+  if (octets.some((part) => part < 0 || part > 255)) return false;
+  const [first, second] = octets;
+  return first === 0 || first === 10 || first === 127
+    || (first === 100 && second !== undefined && second >= 64 && second <= 127)
+    || (first === 169 && second === 254)
+    || (first === 172 && second !== undefined && second >= 16 && second <= 31)
+    || (first === 192 && second === 168)
+    || (first !== undefined && first >= 224);
+}
+
+function isNonPublicProductionHostname(rawHostname: string): boolean {
+  const hostname = rawHostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+  if (
+    hostname === "localhost"
+    || LOCAL_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix))
+  ) return true;
+
+  if (hostname.includes(":")) {
+    return hostname === "::"
+      || hostname === "::1"
+      || hostname.startsWith("fc")
+      || hostname.startsWith("fd")
+      || /^fe[89ab]/.test(hostname);
+  }
+
+  if (isNonPublicIpv4(hostname)) return true;
+  // A production browser origin must be a fully qualified public hostname,
+  // not a single-label host resolved only by an internal network.
+  return !hostname.includes(".");
+}
+
 const serverEnvironmentSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
@@ -26,8 +63,18 @@ const serverEnvironmentSchema = z.object({
   if (originUrl.pathname !== "/" || originUrl.search.length > 0 || originUrl.hash.length > 0 || originUrl.username.length > 0 || originUrl.password.length > 0) {
     context.addIssue({ code: "custom", path: ["CLIENT_ORIGIN"], message: "CLIENT_ORIGIN must be an origin only (no path, query, fragment or credentials)." });
   }
-  if (config.NODE_ENV === "production" && (!config.CLIENT_ORIGIN || originUrl.protocol !== "https:")) {
-    context.addIssue({ code: "custom", path: ["CLIENT_ORIGIN"], message: "Production requires CLIENT_ORIGIN to be an explicit HTTPS origin." });
+  if (config.NODE_ENV === "production") {
+    if (!config.CLIENT_ORIGIN || originUrl.protocol !== "https:") {
+      context.addIssue({ code: "custom", path: ["CLIENT_ORIGIN"], message: "Production requires CLIENT_ORIGIN to be an explicit HTTPS origin." });
+    } else if (isNonPublicProductionHostname(originUrl.hostname)) {
+      context.addIssue({ code: "custom", path: ["CLIENT_ORIGIN"], message: "Production CLIENT_ORIGIN must use a public hostname, not localhost, a private IP or an internal-only hostname." });
+    }
+    if (config.HOST !== "0.0.0.0") {
+      context.addIssue({ code: "custom", path: ["HOST"], message: "Production HOST must be 0.0.0.0 so the hosting platform proxy can reach the service." });
+    }
+    if (config.GAME_DRAWING_DURATION_OVERRIDE_MS !== 0) {
+      context.addIssue({ code: "custom", path: ["GAME_DRAWING_DURATION_OVERRIDE_MS"], message: "GAME_DRAWING_DURATION_OVERRIDE_MS must be 0 in production; the room setting controls drawing duration." });
+    }
   }
 });
 

@@ -25,6 +25,35 @@ describe("server network defaults", () => {
     })).toThrow(/explicit HTTPS origin/);
   });
 
+  it.each([
+    "https://localhost",
+    "https://skribbly.local",
+    "https://10.0.0.10",
+    "https://172.16.0.1",
+    "https://192.168.1.10",
+    "https://100.64.0.1",
+    "https://[fd00::1]",
+    "https://internal-server",
+  ])("rejects non-public production frontend origin: %s", (origin) => {
+    expect(() => loadConfig({
+      NODE_ENV: "production",
+      CLIENT_ORIGIN: origin,
+    })).toThrow(/public hostname/);
+  });
+
+  it("requires the production bind address and disables test drawing overrides", () => {
+    expect(() => loadConfig({
+      NODE_ENV: "production",
+      CLIENT_ORIGIN: "https://skribbly.example.com",
+      HOST: "127.0.0.1",
+    })).toThrow(/HOST must be 0.0.0.0/);
+    expect(() => loadConfig({
+      NODE_ENV: "production",
+      CLIENT_ORIGIN: "https://skribbly.example.com",
+      GAME_DRAWING_DURATION_OVERRIDE_MS: "1000",
+    })).toThrow(/must be 0 in production/);
+  });
+
   it("accepts a clean HTTPS origin in production", () => {
     expect(loadConfig({
       NODE_ENV: "production",

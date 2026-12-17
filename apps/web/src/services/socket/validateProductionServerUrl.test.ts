@@ -11,6 +11,11 @@ describe("validateProductionServerUrl", () => {
     "https://api.skribbly.example.com/socket.io",
     "https://user:secret@api.skribbly.example.com",
     "https://api.skribbly.example.com?token=bad",
+    "https://100.64.0.1",
+    "https://169.254.1.1",
+    "https://api.internal",
+    "https://api.localhost",
+    "https://[fd00::1]",
   ])("rejects unsafe or missing URLs: %s", (value) => {
     expect(() => validateProductionServerUrl(value)).toThrow(/VITE_SERVER_URL/);
   });

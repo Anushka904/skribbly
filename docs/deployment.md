@@ -54,7 +54,7 @@ Configure these values in the backend service:
 | `SOCKET_MAX_HTTP_BUFFER_BYTES` | `65536` |
 | `SOCKET_MAX_CONNECTIONS` | `200` | Maximum concurrent Socket.IO clients accepted by this single backend process |
 
-Game timing variables retain their validated defaults in `.env.example`. Production startup now requires `CLIENT_ORIGIN` to be an explicit HTTPS origin only (no path, query, fragment or credentials). HTTP CORS and Socket.IO use the same exact origin policy. Development LAN allowances are disabled in production. CORS is a browser-origin control, not user authentication or DDoS protection.
+Game timing variables retain their validated defaults in `.env.example`. Production startup now requires `CLIENT_ORIGIN` to be an explicit public HTTPS origin (no localhost, private/internal hostname or IP, path, query, fragment or credentials). It also requires `HOST=0.0.0.0` and rejects the test-only drawing-duration override. HTTP CORS and Socket.IO use the same exact origin policy. Development LAN allowances are disabled in production. CORS is a browser-origin control, not user authentication or DDoS protection.
 
 Render terminates public TLS and forwards HTTP to the process. The backend listens on Render's injected `PORT` and binds to `0.0.0.0`; browser traffic uses HTTPS/WSS.
 

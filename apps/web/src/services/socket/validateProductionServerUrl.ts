@@ -1,15 +1,29 @@
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1"]);
-function isPrivateIpv4(hostname: string): boolean {
+const LOCAL_HOST_SUFFIXES = [".localhost", ".local", ".test", ".internal", ".lan", ".home", ".intranet", ".corp"];
+
+function isNonPublicIpv4(hostname: string): boolean {
   const parts = hostname.split(".");
-  if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part))) return false;
+  if (parts.length !== 4 || parts.some((part) => !/^\\d{1,3}$/.test(part))) return false;
   const octets = parts.map(Number);
   if (octets.some((part) => part < 0 || part > 255)) return false;
   const [first, second] = octets;
-  return first === 10 || first === 127
+  return first === 0 || first === 10 || first === 127
+    || (first === 100 && second !== undefined && second >= 64 && second <= 127)
     || (first === 169 && second === 254)
     || (first === 172 && second !== undefined && second >= 16 && second <= 31)
-    || (first === 192 && second === 168);
+    || (first === 192 && second === 168)
+    || (first !== undefined && first >= 224);
 }
+
+function isNonPublicIpv6(hostname: string): boolean {
+  const ipv6 = hostname.replace(/^\\[|\\]$/g, "");
+  return ipv6 === "::"
+    || ipv6 === "::1"
+    || ipv6.startsWith("fc")
+    || ipv6.startsWith("fd")
+    || /^fe[89ab]/.test(ipv6);
+}
+
 export function validateProductionServerUrl(value: string | undefined): string {
   if (!value?.trim()) {
     throw new Error("Production frontend build requires VITE_SERVER_URL to be set to the public HTTPS backend origin.");
@@ -19,16 +33,16 @@ export function validateProductionServerUrl(value: string | undefined): string {
   catch { throw new Error("VITE_SERVER_URL must be a valid absolute HTTPS URL for production builds."); }
 
   const hostname = url.hostname.toLowerCase();
-  const ipv6 = hostname.replace(/^\[|\]$/g, "");
-  const isPrivateIpv6 = ipv6 === "::1" || ipv6.startsWith("fc") || ipv6.startsWith("fd") || ipv6.startsWith("fe80:");
+  const isLocalHostname = hostname === "localhost"
+    || LOCAL_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix));
+  const isInternalHostname = !hostname.includes(".") && !hostname.includes(":");
   if (
     url.protocol !== "https:" || url.username.length > 0 || url.password.length > 0
     || url.pathname !== "/" || url.search.length > 0 || url.hash.length > 0
-    || LOOPBACK_HOSTS.has(hostname) || hostname.endsWith(".localhost")
-    || hostname.endsWith(".local") || hostname.endsWith(".test")
-    || isPrivateIpv4(hostname) || isPrivateIpv6
+    || LOOPBACK_HOSTS.has(hostname) || isLocalHostname || isInternalHostname
+    || isNonPublicIpv4(hostname) || isNonPublicIpv6(hostname)
   ) {
-    throw new Error("VITE_SERVER_URL must be a public HTTPS origin only (no localhost/private address, credentials, path, query or fragment).");
+    throw new Error("VITE_SERVER_URL must be a public HTTPS origin only (no localhost, private/internal address, credentials, path, query or fragment).");
   }
   return url.origin;
 }
