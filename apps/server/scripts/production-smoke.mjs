@@ -344,8 +344,44 @@ async function main() {
     assert.equal(finalSnapshot.finalStandings.every((entry) => Number.isSafeInteger(entry.score) && entry.score >= 0), true);
     process.stdout.write("PASS: two-client authoritative match, private words, drawing sync, undo, eraser, clear, chat, guesses and final standings\n");
 
+    const rematchOptionsPromise = waitForAnyEvent([host, guest], "game:word:options");
+    const rematch = await ack(host, "game:reset", {
+      gameId: started.snapshot.gameId,
+      mode: "rematch",
+    });
+    assert.equal(rematch.ok, true);
+    assert.equal(rematch.mode, "rematch");
+    const rematchOptions = await rematchOptionsPromise;
+    assert.equal(rematchOptions.payload.gameId, rematch.snapshot.gameId);
+    const rematchDrawer = rematchOptions.socket;
+    const rematchGuesser = rematchDrawer === host ? guest : host;
+    const rematchNextTurn = await runTurn(
+      rematchDrawer,
+      rematchGuesser,
+      rematchOptions.payload,
+      rematch.snapshot.gameId,
+      [host, guest],
+      "game:word:options",
+    );
+    assert.ok(rematchNextTurn.next);
+    const rematchSecondDrawer = rematchNextTurn.next.socket;
+    const rematchSecondGuesser = rematchSecondDrawer === host ? guest : host;
+    const rematchFinished = await runTurn(
+      rematchSecondDrawer,
+      rematchSecondGuesser,
+      rematchNextTurn.next.payload,
+      rematch.snapshot.gameId,
+      [host, guest],
+      "game:finished",
+    );
+    assert.equal(rematchFinished.finished.payload.phase, "GAME_OVER");
+    process.stdout.write("PASS: host-authorized Play again creates a fresh authoritative game\n");
+
     const lobbyEvent = waitForEvent(guest, "game:lobby");
-    const lobby = await ack(host, "game:reset", { gameId: started.snapshot.gameId, mode: "lobby" });
+    const lobby = await ack(host, "game:reset", {
+      gameId: rematch.snapshot.gameId,
+      mode: "lobby",
+    });
     assert.equal(lobby.ok, true);
     await lobbyEvent;
     assert.equal(lobby.mode, "lobby");
