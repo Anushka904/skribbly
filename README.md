@@ -26,7 +26,7 @@ The backend is currently a single Node.js process. Rooms, sessions, active games
 | Tests | Vitest, real Socket.IO integration clients, Playwright |
 | Workspace | pnpm 12.29.0 monorepo |
 
-Node.js must be **22.24.0 or newer**.
+Node.js must be **22.24.0 or later in the 22.x LTS line**.
 
 ## Repository structure
 
@@ -48,7 +48,7 @@ The dependency direction is `apps -> packages`. Shared packages do not import ap
 
 ## Local setup
 
-Prerequisites: Node.js 22.24+, Corepack, pnpm 12.29.0 and Git.
+Prerequisites: Node.js 22.24+ (22.x LTS), Corepack, pnpm 12.29.0 and Git.
 
 From the repository root:
 
