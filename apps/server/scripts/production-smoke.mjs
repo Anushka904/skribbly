@@ -317,10 +317,14 @@ async function main() {
   const backendUrl = "http://127.0.0.1:" + backendPort;
   const frontendUrl = "http://127.0.0.1:" + frontendPort;
   let backend = startBackend(backendPort);
-  const preview = launch("pnpm", [
-    "--filter", "@skribbly/web", "preview",
-    "--host", "127.0.0.1", "--port", String(frontendPort), "--strictPort",
-  ], { cwd: repositoryRoot, env: process.env });
+  const viteCli = path.join(repositoryRoot, "apps", "web", "node_modules", "vite", "bin", "vite.js");
+  const preview = launch(process.execPath, [
+    viteCli,
+    "preview",
+    "--host", "127.0.0.1",
+    "--port", String(frontendPort),
+    "--strictPort",
+  ], { cwd: path.join(repositoryRoot, "apps", "web"), env: process.env });
   let host;
   let guest;
   let restoredHost;
