@@ -9,12 +9,11 @@ on:
       - main
   workflow_dispatch:
 
-# PR runs are keyed by PR number, while post-merge main runs are keyed by ref.
-# Never let a feature-branch push cancel the PR's required validation.
-# With cancellation disabled, the latest pending run is retained until the
-# currently running validation completes.
+# Keep each commit's validation independent: a slow/stale PR head must not
+# block checks for the newer head. Cancellation is disabled so every started
+# validation remains available as evidence for its exact commit.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 permissions:
