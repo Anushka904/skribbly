@@ -1,7 +1,19 @@
 import { createApplicationServer } from "./app.js";
 import { loadConfig } from "./config/env.js";
 import { log } from "./utils/logger.js";
-const config = loadConfig();
+
+const deployTarget = process.env.SKRIBBLY_DEPLOY_TARGET;
+const vercelHost = process.env.VERCEL_ENV === "production"
+  ? process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL
+  : process.env.VERCEL_URL;
+const clientOrigin = deployTarget === "vercel" && vercelHost
+  ? "https://" + vercelHost
+  : process.env.CLIENT_ORIGIN;
+
+const config = loadConfig({
+  ...process.env,
+  ...(clientOrigin ? { CLIENT_ORIGIN: clientOrigin } : {}),
+});
 let acceptingConnections = true;
 const application = createApplicationServer({
   clientOrigin: config.clientOrigin,
@@ -10,6 +22,7 @@ const application = createApplicationServer({
   isReady: () => acceptingConnections,
   maxHttpBufferSize: config.socketMaxHttpBufferBytes,
   maxSocketConnections: config.socketMaxConnections,
+  ...(deployTarget === "vercel" ? { socketPath: "/api/socket-io/socket.io" } : {}),
   eventRateLimits: {
     windowMs: config.socketEventWindowMs,
     maxEventsPerWindow: config.socketMaxEventsPerWindow,
@@ -25,7 +38,12 @@ const application = createApplicationServer({
   },
 });
 application.httpServer.listen(config.port, config.host, () => {
-  log("info", "server.started", { environment: config.nodeEnv, host: config.host, port: config.port, instanceCount: 1 });
+  log("info", "server.started", {
+    environment: config.nodeEnv,
+    host: config.host,
+    port: config.port,
+    runtime: deployTarget === "vercel" ? "vercel-container" : "node",
+  });
 });
 function shutdown(signal: NodeJS.Signals, exitCode = 0): void {
   if (!acceptingConnections) return;
