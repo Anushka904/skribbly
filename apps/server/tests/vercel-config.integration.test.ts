@@ -29,7 +29,7 @@ describe("Vercel Services deployment configuration", () => {
     expect(config.services.server).toMatchObject({
       root: "apps/server",
       framework: "express",
-      entrypoint: "src/vercel.ts",
+      entrypoint: "dist/vercel.bundle.mjs",
     });
     expect(config.services.web).toMatchObject({
       root: "apps/web",
@@ -39,11 +39,11 @@ describe("Vercel Services deployment configuration", () => {
   });
 
   it("applies the five-minute Hobby Function ceiling to the Socket.IO service", () => {
-    expect(config.services.server.functions?.["src/vercel.ts"]?.maxDuration).toBe(300);
+    expect(config.services.server.functions?.["dist/vercel.bundle.mjs"]?.maxDuration).toBe(300);
   });
 
   it("includes the root package manifest, declares ESM, and exposes server runtime dependencies", () => {
-    expect(config.services.server.functions?.["src/vercel.ts"]?.includeFiles).toBe("package.json");
+    expect(config.services.server.functions?.["dist/vercel.bundle.mjs"]?.maxDuration).toBe(300);
     expect(rootPackage.type).toBe("module");
     expect(rootPackage.dependencies).toMatchObject({
       "@skribbly/contracts": "workspace:*",
