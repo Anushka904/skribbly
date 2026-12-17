@@ -29,9 +29,13 @@ function isNonPublicIpv4(hostname: string): boolean {
 }
 
 function isNonPublicProductionHostname(rawHostname: string): boolean {
-  const hostname = rawHostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const hostname = rawHostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  const reservedExampleDomain = hostname === "example.com"
+    || hostname === "example.net"
+    || hostname === "example.org";
   if (
     hostname === "localhost"
+    || reservedExampleDomain
     || LOCAL_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix))
   ) return true;
 

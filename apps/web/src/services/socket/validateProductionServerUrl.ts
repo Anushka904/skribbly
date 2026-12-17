@@ -44,8 +44,12 @@ export function validateProductionServerUrl(value: string | undefined): string {
   try { url = new URL(value.trim()); }
   catch { throw new Error("VITE_SERVER_URL must be a valid absolute HTTPS URL for production builds."); }
 
-  const hostname = url.hostname.toLowerCase();
+  const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
+  const isReservedExampleDomain = hostname === "example.com"
+    || hostname === "example.net"
+    || hostname === "example.org";
   const isLocalHostname = hostname === "localhost"
+    || isReservedExampleDomain
     || LOCAL_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix));
   const isInternalHostname = !hostname.includes(".") && !hostname.includes(":");
   if (
