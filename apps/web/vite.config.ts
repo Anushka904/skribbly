@@ -2,7 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
-import { validateProductionServerUrl } from "./src/services/socket/validateProductionServerUrl";
+import { validateProductionServerUrl } from "./src/services/socket/validateProductionServerUrl.ts";
 
 const envDir = fileURLToPath(new URL("../../", import.meta.url));
 export default defineConfig(({ command, mode }) => {

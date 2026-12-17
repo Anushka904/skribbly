@@ -279,16 +279,22 @@ async function runTurn(drawer, guesser, options, gameId, players, nextEvent) {
 
 async function playFullMatch(initialOptions, gameId, players) {
   let current = initialOptions;
-  let previousDrawer = null;
+  const drawerSequence = [];
   let finalSnapshot = null;
 
-  // Two configured rounds with two players means four drawer turns.
+  // Two configured rounds with two players means four turns. The engine rotates
+  // player order at the round boundary, so round two begins with round one's
+  // second drawer; rotation is per round, not between every consecutive turn.
   for (let turn = 0; turn < 4; turn += 1) {
     const drawer = current.socket;
-    if (previousDrawer) {
-      assert.notEqual(drawer, previousDrawer, "The drawer should rotate after each turn.");
+    drawerSequence.push(drawer);
+    if (turn === 1) {
+      assert.notEqual(drawerSequence[0], drawerSequence[1], "Both players should draw in round one.");
+    } else if (turn === 2) {
+      assert.equal(drawer, drawerSequence[1], "Round two should begin with the rotated player order.");
+    } else if (turn === 3) {
+      assert.equal(drawer, drawerSequence[0], "Both players should draw in round two.");
     }
-    previousDrawer = drawer;
     const guesser = drawer === players[0] ? players[1] : players[0];
     const result = await runTurn(
       drawer,
