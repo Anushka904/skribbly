@@ -2,17 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
     "server": {
-      "root": "apps/server",
-      "framework": "node",
-      "entrypoint": "src/vercel.entry.mjs",
-      "installCommand": "cd ../.. && corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm install --frozen-lockfile",
-      "buildCommand": "cd ../.. && pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/server build",
-      "functions": {
-        "src/vercel.entry.mjs": {
-          "maxDuration": 300,
-          "includeFiles": "package.json"
-        }
-      }
+      "root": ".",
+      "framework": "container",
+      "entrypoint": "Dockerfile.server"
     },
     "web": {
       "root": "apps/web",
