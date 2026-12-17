@@ -43,6 +43,7 @@ application.httpServer.listen(config.port, config.host, () => {
     host: config.host,
     port: config.port,
     runtime: deployTarget === "vercel" ? "vercel-container" : "node",
+    socketPath: deployTarget === "vercel" ? "/api/socket-io/socket.io" : "/socket.io",
   });
 });
 function shutdown(signal: NodeJS.Signals, exitCode = 0): void {
