@@ -18,7 +18,10 @@ const config = JSON.parse(readFileSync(configPath, "utf8")) as {
     destination: { service: string };
   }>;
 };
-const rootPackage = JSON.parse(readFileSync(rootPackagePath, "utf8")) as { type?: string };
+const rootPackage = JSON.parse(readFileSync(rootPackagePath, "utf8")) as {
+  type?: string;
+  dependencies?: Record<string, string>;
+};
 
 describe("Vercel Services deployment configuration", () => {
   it("defines the agreed server and web services", () => {
@@ -39,9 +42,18 @@ describe("Vercel Services deployment configuration", () => {
     expect(config.services.server.functions?.["src/vercel.ts"]?.maxDuration).toBe(300);
   });
 
-  it("includes the root package manifest and marks its module scope as ESM", () => {
+  it("includes the root package manifest, declares ESM, and exposes server runtime dependencies", () => {
     expect(config.services.server.functions?.["src/vercel.ts"]?.includeFiles).toBe("package.json");
     expect(rootPackage.type).toBe("module");
+    expect(rootPackage.dependencies).toMatchObject({
+      "@skribbly/contracts": "workspace:*",
+      "@skribbly/game-engine": "workspace:*",
+      cors: "^2.8.5",
+      dotenv: "^16.6.1",
+      express: "^5.3.0",
+      "socket.io": "^4.8.4",
+      zod: "^4.6.7",
+    });
   });
 
   it("exposes only the backend API prefix and the frontend catch-all", () => {
