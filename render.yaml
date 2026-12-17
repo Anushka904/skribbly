@@ -1,0 +1,82 @@
+services:
+  - type: web
+    name: skribbly-server
+    runtime: node
+    plan: 0.5c-512mb
+    region: singapore
+    branch: main
+    rootDir: .
+    numInstances: 1
+    autoDeployTrigger: off
+    buildCommand: corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm install --frozen-lockfile && pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/server build
+    startCommand: pnpm --filter @skribbly/server start
+    healthCheckPath: /health/ready
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: NODE_VERSION
+        value: 22.24.0
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: SOCKET_EVENT_WINDOW_MS
+        value: "10000"
+      - key: SOCKET_MAX_EVENTS_PER_WINDOW
+        value: "240"
+      - key: SOCKET_ROOM_CREATE_MAX_PER_MINUTE
+        value: "5"
+      - key: SOCKET_ROOM_JOIN_MAX_PER_MINUTE
+        value: "12"
+      - key: SOCKET_CHAT_MAX_PER_WINDOW
+        value: "12"
+      - key: SOCKET_MAX_HTTP_BUFFER_BYTES
+        value: "65536"
+      - key: SOCKET_MAX_CONNECTIONS
+        value: "200"
+
+  - type: web
+    name: skribbly-web
+    runtime: static
+    branch: main
+    rootDir: .
+    autoDeployTrigger: off
+    buildCommand: corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm install --frozen-lockfile && pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/web build
+    staticPublishPath: apps/web/dist
+    envVars:
+      - key: NODE_VERSION
+        value: 22.24.0
+      - key: SKRIBBLY_DEPLOY_TARGET
+        value: production
+      - key: VITE_SERVER_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /
+        name: Cache-Control
+        value: no-cache
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000; includeSubDomains
+      - path: /*
+        name: Content-Security-Policy-Report-Only
+        value: "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self'; connect-src 'self' https: wss:"

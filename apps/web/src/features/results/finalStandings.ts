@@ -1,19 +1,12 @@
 import type { RoomPlayer } from "@skribbly/contracts";
 
 /**
- * Final game standings.
+ * Pure, deterministic ranking and podium helpers.
  *
- * This is a pure function of data every client already receives: the public
- * `scores` map from the GAME_OVER snapshot and the room's player list. It mirrors
- * the server's own leaderboard rule (`GameSessionManager.emitLeaderboard`):
- *   1. highest score first,
- *   2. then earliest `joinedAt`,
- * and uses "competition" ranking, so tied scores share a rank (1, 1, 3).
- * A last tie-break on `playerId` keeps the order identical on every client even
- * if two players ever share a `joinedAt` timestamp.
- *
- * Only players who both have a score in this game and are present in the room are
- * ranked, exactly like the server leaderboard. Nobody is invented to fill a slot.
+ * The live GAME_OVER screen consumes the server's frozen GameFinalStanding
+ * payload. This helper mirrors the server ordering rule for unit tests and
+ * deterministic podium rendering tests; it must not reconstruct final results
+ * from the current room roster.
  */
 
 export type PodiumTier = "gold" | "silver" | "bronze";
@@ -24,6 +17,8 @@ export interface FinalStanding {
   playerId: string;
   nickname: string;
   avatarId: string;
+  joinedAt?: number;
+  participationStatus?: "active" | "disconnected" | "left";
   score: number;
   /** Competition rank. Tied players share it (1, 1, 3). */
   rank: number;
@@ -50,13 +45,29 @@ export function buildFinalStandings(
 ): FinalStanding[] {
   const seen = new Set<string>();
   const eligible = players.filter((player) => {
-    if (seen.has(player.playerId) || !Object.hasOwn(scores, player.playerId)) return false;
+    const score = scores[player.playerId];
+    const validPlayer = typeof player.playerId === "string"
+      && player.playerId.length > 0
+      && typeof player.nickname === "string"
+      && player.nickname.trim().length > 0
+      && typeof player.avatarId === "string"
+      && player.avatarId.length > 0
+      && Number.isSafeInteger(player.joinedAt)
+      && player.joinedAt >= 0;
+    if (
+      !validPlayer
+      || seen.has(player.playerId)
+      || !Object.hasOwn(scores, player.playerId)
+      || typeof score !== "number"
+      || !Number.isSafeInteger(score)
+      || score < 0
+    ) return false;
     seen.add(player.playerId);
     return true;
   });
 
   const ordered = [...eligible].sort((left, right) => {
-    const scoreDelta = (scores[right.playerId] ?? 0) - (scores[left.playerId] ?? 0);
+    const scoreDelta = scores[right.playerId]! - scores[left.playerId]!;
     if (scoreDelta !== 0) return scoreDelta;
     if (left.joinedAt !== right.joinedAt) return left.joinedAt - right.joinedAt;
     return left.playerId < right.playerId ? -1 : left.playerId > right.playerId ? 1 : 0;
@@ -65,13 +76,15 @@ export function buildFinalStandings(
   let rank = 0;
   let previousScore: number | null = null;
   return ordered.map((player, index) => {
-    const score = scores[player.playerId] ?? 0;
+    const score = scores[player.playerId]!;
     if (previousScore !== score) rank = index + 1;
     previousScore = score;
     return {
       playerId: player.playerId,
       nickname: player.nickname,
       avatarId: player.avatarId,
+      joinedAt: player.joinedAt,
+      participationStatus: "active",
       score,
       rank,
       placement: index + 1,
@@ -82,12 +95,42 @@ export function buildFinalStandings(
 const TIER_BY_RANK: Record<number, PodiumTier> = { 1: "gold", 2: "silver", 3: "bronze" };
 
 export function buildPodium(standings: readonly FinalStanding[]): Podium {
-  const places: PodiumPlace[] = standings.slice(0, 3).map((standing) => ({
+  const seenPlayers = new Set<string>();
+  const seenPlacements = new Set<number>();
+  const valid = standings
+    .filter((standing) => {
+      const isValid = typeof standing.playerId === "string"
+        && standing.playerId.length > 0
+        && typeof standing.nickname === "string"
+        && standing.nickname.trim().length > 0
+        && typeof standing.avatarId === "string"
+        && standing.avatarId.length > 0
+        && Number.isSafeInteger(standing.score)
+        && standing.score >= 0
+        && Number.isSafeInteger(standing.rank)
+        && standing.rank > 0
+        && Number.isSafeInteger(standing.placement)
+        && standing.placement > 0
+        && standing.rank <= standing.placement
+        && (standing.joinedAt === undefined || (Number.isSafeInteger(standing.joinedAt) && standing.joinedAt >= 0))
+        && (
+          standing.participationStatus === undefined
+          || standing.participationStatus === "active"
+          || standing.participationStatus === "disconnected"
+          || standing.participationStatus === "left"
+        );
+      if (!isValid || seenPlayers.has(standing.playerId) || seenPlacements.has(standing.placement)) return false;
+      seenPlayers.add(standing.playerId);
+      seenPlacements.add(standing.placement);
+      return true;
+    })
+    .sort((left, right) => left.placement - right.placement);
+
+  const places: PodiumPlace[] = valid.slice(0, 3).map((standing) => ({
     ...standing,
-    // Within the first three placements the competition rank is always 1, 2 or 3.
     tier: TIER_BY_RANK[standing.rank] ?? "bronze",
   }));
-  const winners = standings.filter((standing) => standing.rank === 1);
+  const winners = valid.filter((standing) => standing.rank === 1);
   const hiddenWinnerCount = winners.filter((winner) => winner.placement > 3).length;
   return { places, winners, hiddenWinnerCount };
 }
@@ -109,32 +152,4 @@ export function joinNames(names: readonly string[]): string {
   return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
 }
 
-const frozenStandings = new Map<string, FinalStanding[]>();
-const MAX_FROZEN_GAMES = 3;
 
-/**
- * Standings are frozen the first time they are computed for a finished game.
- * Without this, a player leaving the room from this screen would remove them from
- * everyone else's podium and could reshuffle the places mid-celebration, so
- * clients would stop agreeing on the final result.
- */
-export function getFrozenStandings(
-  gameId: string,
-  compute: () => FinalStanding[],
-): FinalStanding[] {
-  const cached = frozenStandings.get(gameId);
-  if (cached) return cached;
-  const standings = compute();
-  if (standings.length === 0) return standings;
-  frozenStandings.set(gameId, standings);
-  while (frozenStandings.size > MAX_FROZEN_GAMES) {
-    const oldest = frozenStandings.keys().next().value;
-    if (oldest === undefined) break;
-    frozenStandings.delete(oldest);
-  }
-  return standings;
-}
-
-export function clearFrozenStandingsForTests(): void {
-  frozenStandings.clear();
-}

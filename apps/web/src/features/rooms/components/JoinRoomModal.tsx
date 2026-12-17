@@ -54,8 +54,8 @@ export function JoinRoomModal({
           <span className="field__label">Room code</span>
           <input
             autoComplete="off"
-            autoFocus
             className="text-input room-code-input"
+            data-autofocus
             maxLength={8}
             onChange={(event) => setRoomCode(event.target.value.toUpperCase())}
             placeholder="e.g. ABC234"

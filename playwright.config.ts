@@ -7,13 +7,17 @@ export default defineConfig({
   fullyParallel: false,
   ...(isCI
     ? { forbidOnly: true, retries: 1, workers: 1, reporter: "github" as const }
-    : { reporter: "list" as const }),
+    : { forbidOnly: true, reporter: "list" as const }),
   use: {
     baseURL: "http://127.0.0.1:5173",
-    browserName: "chromium",
     headless: true,
     trace: "retain-on-failure",
   },
+  projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
+    { name: "firefox", use: { browserName: "firefox" } },
+    { name: "webkit", use: { browserName: "webkit" } },
+  ],
   webServer: [
     {
       command: "pnpm dev:server",

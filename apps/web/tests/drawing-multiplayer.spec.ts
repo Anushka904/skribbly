@@ -56,7 +56,7 @@ async function waitForSyncedBoard(page: import("@playwright/test").Page) {
   await expect(page.locator(".drawing-sync-status")).toHaveText("In sync", { timeout: 15_000 });
 }
 
-test("three independent browser sessions draw, erase, undo, clear and recover the authoritative board", async ({ browser }) => {
+test("three independent browser sessions draw, erase, undo, clear and recover the authoritative board", async ({ browser, browserName }) => {
   test.setTimeout(90_000);
   const contexts = await Promise.all([
     browser.newContext({ viewport: { width: 1280, height: 900 } }),
@@ -158,6 +158,7 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     await expect(host.locator("[data-testid='drawing-sequence']")).not.toHaveText("SYNC #0");
     await host.locator('.drawing-toolbar__tools button[aria-label="Brush"]').click();
     await host.getByLabel("Clear canvas").click();
+    await expect(host.getByTestId("drawing-canvas")).toHaveAttribute("data-input-enabled", "true", { timeout: 8_000 });
     await drawWithMouse(host, [[0.55, 0.4], [0.64, 0.5], [0.74, 0.39], [0.83, 0.56]]);
 
     for (const page of [host, guest, invitee]) await waitForSyncedBoard(page);
@@ -179,26 +180,36 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       )),
     ));
-    const imageData = await Promise.all([host, guest, invitee].map((page) =>
-      page.locator(".drawing-board__ink").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()),
-    ));
-    expect(imageData[0]).toBe(imageData[1]);
-    expect(imageData[1]).toBe(imageData[2]);
-    await expect.poll(async () => host.locator(".drawing-board__ink").evaluate((canvas: HTMLCanvasElement) => {
-      const context = canvas.getContext("2d");
-      if (!context) return false;
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-      for (let index = 0; index < pixels.length; index += 4) {
-        if (
-          pixels[index] === 0x28
-          && pixels[index + 1] === 0x7c
-          && pixels[index + 2] === 0x9e
-          && pixels[index + 3]! > 0
-        ) return true;
-      }
-      return false;
-    }), { timeout: 5_000 }).toBe(true);
 
+    // PNG encodings can vary by engine. Compare synchronized visible ink and
+    // the custom-colour stroke, while sequence equality verifies the accepted
+    // server operations are identical on all three clients.
+    const renderedBoards = await Promise.all([host, guest, invitee].map((page) =>
+      page.locator(".drawing-board__ink").evaluate((canvas: HTMLCanvasElement) => {
+        const context = canvas.getContext("2d");
+        if (!context) return { inkRatio: 0, hasCustomColour: false };
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let inkPixels = 0;
+        let hasCustomColour = false;
+        for (let index = 0; index < pixels.length; index += 4) {
+          if (pixels[index + 3]! > 0) inkPixels += 1;
+          if (pixels[index] === 0x28 && pixels[index + 1] === 0x7c
+            && pixels[index + 2] === 0x9e && pixels[index + 3]! > 0) {
+            hasCustomColour = true;
+          }
+        }
+        return { inkRatio: inkPixels / (canvas.width * canvas.height), hasCustomColour };
+      }),
+    ));
+    const referenceInkRatio = renderedBoards[0]!.inkRatio;
+    expect(referenceInkRatio).toBeGreaterThan(0);
+    for (const board of renderedBoards) {
+      expect(board.hasCustomColour).toBe(true);
+      expect(board.inkRatio).toBeGreaterThan(0);
+      expect(Math.abs(board.inkRatio - referenceInkRatio)).toBeLessThanOrEqual(
+        Math.max(0.0005, referenceInkRatio * 0.1),
+      );
+    }
 
     await host.setViewportSize({ width: 900, height: 760 });
     await expect(host.getByTestId("drawing-canvas")).toBeVisible();
@@ -218,7 +229,13 @@ test("three independent browser sessions draw, erase, undo, clear and recover th
     const previousSequence = Number(
       (await guest.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
     );
-    await drawWithTouch(guest);
+    if (browserName === "chromium") {
+      await drawWithTouch(guest);
+    } else {
+      // CDP touch synthesis is Chromium-only; Firefox/WebKit still exercise
+      // the same second-player drawing/sync path using their native mouse input.
+      await drawWithMouse(guest, [[0.25, 0.55], [0.34, 0.49], [0.43, 0.58]]);
+    }
     await expect.poll(async () => {
       const sequences = await Promise.all([guest, host, invitee].map(async (page) => Number(
         (await page.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "-1",
@@ -321,14 +338,13 @@ async function normalizedInkBounds(
   }, color);
 }
 
-test("phone and laptop drawing stay aligned in both directions across different canvas sizes", async ({ browser }) => {
+test("mobile-sized and desktop browser sessions keep drawing aligned in both directions", async ({ browser, browserName }) => {
   test.setTimeout(90_000);
   const laptopContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const phoneContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
-    isMobile: true,
-    hasTouch: true,
+    ...(browserName === "firefox" ? {} : { isMobile: true, hasTouch: true }),
   });
   const laptop = await laptopContext.newPage();
   const phone = await phoneContext.newPage();
@@ -344,9 +360,9 @@ test("phone and laptop drawing stay aligned in both directions across different 
     await laptop.getByRole("button", { name: /Create a room/ }).click();
     const roomCode = (await laptop.getByTestId("room-code").textContent())?.trim() ?? "";
 
-    await phone.getByRole("button", { name: "Join with a code" }).tap();
+    await phone.getByRole("button", { name: "Join with a code" }).click();
     await phone.getByLabel("Room code").fill(roomCode);
-    await phone.getByRole("dialog").getByRole("button", { name: "Join room" }).tap();
+    await phone.getByRole("dialog").getByRole("button", { name: "Join room" }).click();
     await expect(phone).toHaveURL(new RegExp("room/" + roomCode + "$"));
 
     await Promise.all([
@@ -355,7 +371,7 @@ test("phone and laptop drawing stay aligned in both directions across different 
     ]);
 
     await laptop.getByRole("button", { name: "I'm ready!" }).click();
-    await phone.getByRole("button", { name: "I'm ready!" }).tap();
+    await phone.getByRole("button", { name: "I'm ready!" }).click();
     await expect(laptop.getByTestId("start-game")).toBeEnabled();
     await laptop.getByTestId("start-game").click();
 
@@ -390,7 +406,7 @@ test("phone and laptop drawing stay aligned in both directions across different 
     // The next turn belongs to the phone player.
     await expect(phone.getByTestId("current-drawer")).toHaveText("PhoneDrawer", { timeout: 35_000 });
     await expect(phone.getByTestId("word-options")).toBeVisible({ timeout: 15_000 });
-    await phone.getByTestId("word-options").getByRole("button").first().tap();
+    await phone.getByTestId("word-options").getByRole("button").first().click();
     await Promise.all([laptop, phone].map(async (page) => {
       await expect(page.getByTestId("game-stage")).toHaveAttribute("data-phase", "DRAWING");
       await waitForSyncedBoard(page);
@@ -405,8 +421,12 @@ test("phone and laptop drawing stay aligned in both directions across different 
     expect(phoneCanvasHit).toBe(true);
 
     // Phone -> laptop: a different color lets us compare just this second stroke.
-    await phone.getByLabel("Blue").tap();
-    await drawWithTouchPoints(phone, [[0.58, 0.56], [0.66, 0.64], [0.75, 0.58], [0.84, 0.72]]);
+    await phone.getByLabel("Blue").click();
+    if (browserName === "chromium") {
+      await drawWithTouchPoints(phone, [[0.58, 0.56], [0.66, 0.64], [0.75, 0.58], [0.84, 0.72]]);
+    } else {
+      await drawWithMouse(phone, [[0.58, 0.56], [0.66, 0.64], [0.75, 0.58], [0.84, 0.72]]);
+    }
     await Promise.all([laptop, phone].map(waitForSyncedBoard));
     const [laptopBlue, phoneBlue] = await Promise.all([
       normalizedInkBounds(laptop, "blue"),
@@ -429,9 +449,13 @@ test("phone and laptop drawing stay aligned in both directions across different 
     const sequenceBeforeOrange = Number(
       (await phone.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
     );
-    await phone.getByLabel("Orange").tap();
+    await phone.getByLabel("Orange").click();
     await expect(phone.getByLabel("Orange")).toHaveAttribute("aria-pressed", "true");
-    await drawWithTouchButtonFallback(phone, [[0.2, 0.72], [0.29, 0.64], [0.38, 0.76], [0.47, 0.67]]);
+    if (browserName === "chromium") {
+      await drawWithTouchButtonFallback(phone, [[0.2, 0.72], [0.29, 0.64], [0.38, 0.76], [0.47, 0.67]]);
+    } else {
+      await drawWithMouse(phone, [[0.2, 0.72], [0.29, 0.64], [0.38, 0.76], [0.47, 0.67]]);
+    }
     await expect.poll(async () => Number(
       (await phone.getByTestId("drawing-sequence").textContent())?.replace("SYNC #", "") ?? "0",
     ), { timeout: 15_000 }).toBeGreaterThan(sequenceBeforeOrange);

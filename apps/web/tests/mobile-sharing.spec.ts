@@ -10,15 +10,14 @@ async function createMobileRoom(page: import("@playwright/test").Page, nickname:
   await page.goto("/");
   await expect(page.locator(".connection-status--connected")).toBeVisible({ timeout: 20_000 });
   await page.getByLabel("Your nickname").fill(nickname);
-  await page.getByRole("button", { name: /Create a room/ }).tap();
+  await page.getByRole("button", { name: /Create a room/ }).click();
   await expect(page).toHaveURL(new RegExp("room/[A-HJ-NP-Z2-9]{6}$"));
 }
 
-test("room code and invitation copy fall back when Clipboard and Web Share APIs are unavailable", async ({ browser }) => {
+test("room code and invitation copy fall back when Clipboard and Web Share APIs are unavailable", async ({ browser, browserName }) => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
-    isMobile: true,
-    hasTouch: true,
+    ...(browserName === "firefox" ? {} : { isMobile: true, hasTouch: true }),
   });
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
@@ -42,14 +41,14 @@ test("room code and invitation copy fall back when Clipboard and Web Share APIs 
     await createMobileRoom(page, "MobileHost");
     const code = (await page.getByTestId("room-code").textContent())?.trim() ?? "";
 
-    await page.getByRole("button", { name: "Copy code" }).tap();
+    await page.getByRole("button", { name: "Copy code" }).click();
     await expect(page.getByRole("button", { name: "Copied!" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__skribblyCopiedText)).toBe(code);
 
     const invitationUrl = new URL("/room/" + code, page.url()).toString();
-    await page.getByRole("button", { name: "Share invite" }).tap();
+    await page.getByRole("button", { name: "Share invite" }).click();
     await expect(page.getByRole("dialog", { name: "Share your room" })).toBeVisible();
-    await page.getByRole("button", { name: "Copy link" }).tap();
+    await page.getByRole("button", { name: "Copy link" }).click();
     await expect(page.locator(".share-dialog__feedback")).toHaveText("Invitation link copied");
     await expect.poll(() => page.evaluate(() => window.__skribblyCopiedText)).toBe(invitationUrl);
     await expect(page.locator("html")).toHaveJSProperty("scrollWidth", await page.evaluate(() => window.innerWidth));
@@ -58,11 +57,10 @@ test("room code and invitation copy fall back when Clipboard and Web Share APIs 
   }
 });
 
-test("manual selectable values are shown if the browser blocks both clipboard paths", async ({ browser }) => {
+test("manual selectable values are shown if the browser blocks both clipboard paths", async ({ browser, browserName }) => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
-    isMobile: true,
-    hasTouch: true,
+    ...(browserName === "firefox" ? {} : { isMobile: true, hasTouch: true }),
   });
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
@@ -78,14 +76,14 @@ test("manual selectable values are shown if the browser blocks both clipboard pa
     await createMobileRoom(page, "ManualHost");
     const code = (await page.getByTestId("room-code").textContent())?.trim() ?? "";
 
-    await page.getByRole("button", { name: "Copy code" }).tap();
+    await page.getByRole("button", { name: "Copy code" }).click();
     await expect(page.getByLabel("Room code to copy")).toHaveValue(code);
 
     const invitationUrl = new URL("/room/" + code, page.url()).toString();
-    await page.getByRole("button", { name: "Share invite" }).tap();
-    await page.getByRole("button", { name: "Copy link" }).tap();
+    await page.getByRole("button", { name: "Share invite" }).click();
+    await page.getByRole("button", { name: "Copy link" }).click();
     await expect(page.getByLabel("Invitation link to copy")).toHaveValue(invitationUrl);
-    await page.getByLabel("Invitation link to copy").tap();
+    await page.getByLabel("Invitation link to copy").click();
     await expect(page.getByLabel("Invitation link to copy")).toBeFocused();
   } finally {
     await context.close();
@@ -93,11 +91,10 @@ test("manual selectable values are shown if the browser blocks both clipboard pa
 });
 
 
-test("share dialog provides direct platform options with the correct room invitation", async ({ browser }) => {
+test("share dialog provides direct platform options with the correct room invitation", async ({ browser, browserName }) => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
-    isMobile: true,
-    hasTouch: true,
+    ...(browserName === "firefox" ? {} : { isMobile: true, hasTouch: true }),
   });
   const page = await context.newPage();
 
@@ -106,7 +103,7 @@ test("share dialog provides direct platform options with the correct room invita
     const code = (await page.getByTestId("room-code").textContent())?.trim() ?? "";
     const invitationUrl = new URL("/room/" + code, page.url()).toString();
 
-    await page.getByRole("button", { name: "Share invite" }).tap();
+    await page.getByRole("button", { name: "Share invite" }).click();
     const dialog = page.getByRole("dialog", { name: "Share your room" });
     await expect(dialog).toBeVisible();
 

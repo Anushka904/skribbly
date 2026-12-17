@@ -7,6 +7,9 @@ import type {
   GameChatActionResult,
   GameChatHistoryRequest,
   GameChatSendRequest,
+  GameResetActionResult,
+  GameResetMode,
+  GameResetRequest,
   ErrorPayload,
   GuestProfile,
   JoinRoomRequest,
@@ -21,7 +24,9 @@ import type {
 import { useAppStore } from "@/stores/appStore";
 import { useRoomStore } from "@/stores/roomStore";
 import { useGameStore } from "@/stores/gameStore";
+import { navigate } from "@/services/router";
 import { resolveSocketServerUrl } from "./resolveSocketServerUrl";
+import { createRestartReconnectScheduler } from "./restartReconnect";
 
 type SkribblySocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -29,6 +34,7 @@ const ROOM_SESSION_KEY = "skribbly-room-session";
 const ROOM_PLAYER_KEY = "skribbly-room-player";
 let socket: SkribblySocket | null = null;
 let chatHistoryLoadedForGame: string | null = null;
+const restartReconnectScheduler = createRestartReconnectScheduler();
 
 function getServerUrl(): string {
   return resolveSocketServerUrl(
@@ -125,6 +131,7 @@ export function connectSocket(): SkribblySocket {
   }) as SkribblySocket;
 
   const handleConnect = () => {
+    restartReconnectScheduler.cancel();
     const connectedAt = Date.now();
     const currentStore = useAppStore.getState();
     currentStore.setConnectionStatus("connected");
@@ -190,6 +197,18 @@ export function connectSocket(): SkribblySocket {
   instance.on("connect_error", handleConnectError);
   instance.on("pong", handlePong);
   instance.on("server:error", handleServerError);
+  instance.on("server:restarting", (payload) => {
+    useAppStore.getState().setConnectionStatus("reconnecting");
+    useAppStore.getState().setConnectionError("Skribbly is restarting for an update. Reconnecting automatically...");
+    // Remove the old match view while the process is being replaced. The saved
+    // token is kept until the new process confirms that its in-memory session expired.
+    useGameStore.getState().clearGame();
+    restartReconnectScheduler.schedule(
+      payload.retryAfterMs,
+      () => socket === instance && !instance.connected,
+      () => instance.connect(),
+    );
+  });
   instance.on("room:snapshot", (snapshot) => {
     useRoomStore.getState().setSnapshot(snapshot);
   });
@@ -211,13 +230,22 @@ export function connectSocket(): SkribblySocket {
   instance.on("room:session:expired", (payload) => {
     clearRoomSession();
     useRoomStore.getState().clearRoom();
+    useGameStore.getState().clearGame();
     useRoomStore.getState().setNotice(payload.reason);
+    navigate("/");
   });
   instance.on("room:player:joined", (payload) => {
     useRoomStore.getState().setNotice(payload.nickname + " joined the room.");
   });
   instance.on("room:player:left", (payload) => {
     useRoomStore.getState().setNotice(payload.nickname + " left the room.");
+  });
+  instance.on("game:lobby", (payload) => {
+    const currentGameId = useGameStore.getState().snapshot?.gameId;
+    if (payload.gameId !== null && currentGameId !== payload.gameId) return;
+    useGameStore.getState().clearGame();
+    useRoomStore.getState().setNotice("You're back in the lobby. Ready up when your crew is set.");
+    navigate("/room/" + payload.roomCode);
   });
   instance.on("game:snapshot", (snapshot) => {
     useGameStore.getState().setSnapshot(snapshot);
@@ -298,6 +326,7 @@ export function connectSocket(): SkribblySocket {
 }
 
 export function disconnectSocket(): void {
+  restartReconnectScheduler.cancel();
   if (!socket) return;
 
   socket.off("connect");
@@ -305,6 +334,7 @@ export function disconnectSocket(): void {
   socket.off("connect_error");
   socket.off("pong");
   socket.off("server:error");
+  socket.off("server:restarting");
   socket.off("room:snapshot");
   socket.off("room:error");
   socket.off("room:closed");
@@ -340,6 +370,7 @@ export function getSocket(): SkribblySocket | null {
 
 /** Force a fresh connection attempt, cancelling any stale auto-reconnect cycle. */
 export function reconnectSocket(): void {
+  restartReconnectScheduler.cancel();
   if (!socket) {
     connectSocket();
     return;
@@ -447,6 +478,32 @@ export function startGame(): Promise<GameActionResult> {
   return handleGameAction(() =>
     requireConnectedSocket().timeout(8_000).emitWithAck("game:start"),
   );
+}
+
+export async function resetGame(gameId: string, mode: GameResetMode): Promise<GameResetActionResult> {
+  const payload: GameResetRequest = { gameId, mode };
+  useGameStore.getState().setSubmitting(true);
+  useGameStore.getState().setError(null);
+  try {
+    const result = await requireConnectedSocket().timeout(8_000).emitWithAck("game:reset", payload);
+    if (!result.ok) {
+      useGameStore.getState().setError(result.error.message);
+      return result;
+    }
+    useRoomStore.getState().setSnapshot(result.room);
+    if (result.mode === "lobby") {
+      useGameStore.getState().clearGame();
+    } else if (result.snapshot) {
+      useGameStore.getState().setSnapshot(result.snapshot);
+    }
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "The game could not be reset.";
+    useGameStore.getState().setError(message);
+    return { ok: false, error: { code: "INTERNAL_ERROR", message } };
+  } finally {
+    useGameStore.getState().setSubmitting(false);
+  }
 }
 
 export function chooseGameWord(

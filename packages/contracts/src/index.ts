@@ -262,6 +262,19 @@ export const gamePhaseSchema = z.enum([
   "GAME_OVER",
 ]);
 export const turnModePolicySchema = z.enum(["normal", "hidden"]);
+export const gameParticipantStatusSchema = z.enum(["active", "disconnected", "left"]);
+export const gameFinalStandingSchema = z.object({
+  playerId: z.string().uuid(),
+  nickname: z.string().min(1).max(18),
+  avatarId: z.string().min(1).max(32),
+  joinedAt: z.number().int().nonnegative(),
+  score: z.number().int().nonnegative(),
+  rank: z.number().int().positive(),
+  placement: z.number().int().positive(),
+  participationStatus: gameParticipantStatusSchema,
+}).strict();
+export type GameParticipantStatus = z.infer<typeof gameParticipantStatusSchema>;
+export type GameFinalStanding = z.infer<typeof gameFinalStandingSchema>;
 
 export const gameSnapshotSchema = z.object({
   gameId: z.string().uuid(),
@@ -280,6 +293,7 @@ export const gameSnapshotSchema = z.object({
   wordLength: z.number().int().positive().nullable(),
   maskedWord: z.string().nullable(),
   turnMode: turnModePolicySchema.nullable(),
+  finalStandings: z.array(gameFinalStandingSchema).nullable().optional(),
 }).strict();
 
 export type GamePhase = z.infer<typeof gamePhaseSchema>;
@@ -296,8 +310,16 @@ export const requestGameStateSchema = z.object({
   gameId: z.string().uuid(),
 }).strict();
 
+export const gameResetModeSchema = z.enum(["lobby", "rematch"]);
+export const gameResetRequestSchema = z.object({
+  gameId: z.string().uuid(),
+  mode: gameResetModeSchema,
+}).strict();
+
 export type ChooseGameWordRequest = z.infer<typeof chooseGameWordRequestSchema>;
 export type RequestGameState = z.infer<typeof requestGameStateSchema>;
+export type GameResetMode = z.infer<typeof gameResetModeSchema>;
+export type GameResetRequest = z.infer<typeof gameResetRequestSchema>;
 
 export type GameErrorCode =
   | "GAME_NOT_IN_ROOM"
@@ -311,6 +333,7 @@ export type GameErrorCode =
   | "INVALID_WORD"
   | "STALE_STATE"
   | "PLAYER_DISCONNECTED"
+  | "GAME_NOT_FINISHED"
   | "INVALID_PAYLOAD"
   | "INTERNAL_ERROR";
 
@@ -326,6 +349,19 @@ export interface GameActionFailure {
 
 export type GameActionResult = GameActionSuccess | GameActionFailure;
 export type GameActionAcknowledgement = (result: GameActionResult) => void;
+
+export interface GameResetActionSuccess {
+  ok: true;
+  mode: GameResetMode;
+  room: RoomSnapshot;
+  snapshot: GameSnapshot | null;
+}
+export interface GameResetActionFailure {
+  ok: false;
+  error: { code: GameErrorCode; message: string };
+}
+export type GameResetActionResult = GameResetActionSuccess | GameResetActionFailure;
+export type GameResetActionAcknowledgement = (result: GameResetActionResult) => void;
 
 export interface GamePhaseEvent {
   gameId: string;
@@ -394,6 +430,10 @@ export interface ClientToServerEvents {
     payload: RequestGameState,
     acknowledgement: GameActionAcknowledgement,
   ) => void;
+  "game:reset": (
+    payload: GameResetRequest,
+    acknowledgement: GameResetActionAcknowledgement,
+  ) => void;
 }
 
 export interface ServerToClientEvents {
@@ -419,6 +459,7 @@ export interface ServerToClientEvents {
   "game:finished": (snapshot: GameSnapshot) => void;
   "game:timer:update": (payload: GameTimerEvent) => void;
   "game:error": (payload: GameErrorEvent) => void;
+  "game:lobby": (payload: { gameId: string | null; roomCode: string }) => void;
 }
 
 
@@ -845,4 +886,5 @@ export interface ServerToClientEvents {
   "game:leaderboard:update": (payload: { gameId: string; entries: GameLeaderboardEntry[] }) => void;
   "game:hint:revealed": (payload: GameHintEvent) => void;
   "game:round:summary": (payload: GameRoundSummaryEvent) => void;
+  "server:restarting": (payload: { retryAfterMs: number }) => void;
 }

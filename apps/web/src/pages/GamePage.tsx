@@ -12,7 +12,7 @@ import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import { WindowPanel } from "@/components/ui/WindowPanel";
 import { World } from "@/components/ui/World";
 import { GameOverScreen } from "@/features/results/GameOverScreen";
-import { chooseGameWord, leaveRoom } from "@/services/socket/socket";
+import { chooseGameWord, leaveRoom, resetGame } from "@/services/socket/socket";
 import { navigate } from "@/services/router";
 import { useGameStore } from "@/stores/gameStore";
 import { useRoomStore } from "@/stores/roomStore";
@@ -37,6 +37,7 @@ export default function GamePage() {
   const room = useRoomStore((state) => state.snapshot);
   const [clockTick, setClockTick] = useState(0);
   const [leaving, setLeaving] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const roomSubmitting = useRoomStore((state) => state.isSubmitting);
   const reduceMotion = Boolean(useReducedMotion());
 
@@ -77,7 +78,7 @@ export default function GamePage() {
   }
 
   async function handleLeave() {
-    if (leaving || roomSubmitting) return;
+    if (leaving || roomSubmitting || resetting) return;
     setLeaving(true);
     const result = await leaveRoom();
     if (result.ok) {
@@ -85,6 +86,13 @@ export default function GamePage() {
     } else {
       setLeaving(false);
     }
+  }
+
+  async function handleReset(mode: "lobby" | "rematch") {
+    if (resetting || leaving || roomSubmitting) return;
+    setResetting(true);
+    const result = await resetGame(activeGame.gameId, mode);
+    if (!result.ok || result.mode === "rematch") setResetting(false);
   }
 
   const turnLabel = "Turn " + activeGame.turnNumber + " of " + activeGame.playerOrder.length;
@@ -99,8 +107,10 @@ export default function GamePage() {
           <div className="game-drawer-badge">
             <span aria-hidden="true" className="game-drawer-badge__icon">✎</span>
             <div>
-              <small>{activeGame.phase === "GAME_OVER" ? "Final turn" : turnLabel}</small>
-              <strong data-testid="current-drawer">{drawer?.nickname ?? "Turn complete"}</strong>
+              <small>{activeGame.phase === "GAME_OVER" ? "Match complete" : turnLabel}</small>
+              <strong data-testid="current-drawer">
+                {drawer?.nickname ?? (activeGame.phase === "GAME_OVER" ? "Match complete" : "Turn complete")}
+              </strong>
             </div>
           </div>
           <ConnectionStatus />
@@ -135,6 +145,8 @@ export default function GamePage() {
         aria-live="polite"
         className={"game-stage" + (activeGame.phase === "DRAWING" ? " game-stage--drawing" : "")}
         data-phase={activeGame.phase}
+        data-game-id={activeGame.gameId}
+        data-state-version={activeGame.stateVersion}
         data-testid="game-stage"
       >
         <motion.div
@@ -191,7 +203,7 @@ export default function GamePage() {
         ) : null}
 
         {activeGame.phase === "DRAWING" ? (
-          <div className="drawing-game-layout">
+          <div className={"drawing-game-layout" + (isDrawer ? " drawing-game-layout--drawer" : " drawing-game-layout--guesser")}>
             <div className="drawing-game-main">
               <div className="drawing-word-panel">
                 <div className="drawing-word-panel__text">
@@ -293,13 +305,15 @@ export default function GamePage() {
 
         {activeGame.phase === "GAME_OVER" ? (
           <GameOverScreen
-            gameId={activeGame.gameId}
             totalRounds={activeGame.totalRounds}
-            scores={activeGame.scores}
-            players={room?.players ?? []}
+            finalStandings={activeGame.finalStandings ?? []}
             selfPlayerId={selfPlayerId}
+            isHost={room?.ownerPlayerId === selfPlayerId}
             leaving={leaving || roomSubmitting}
+            resetting={resetting}
             onLeave={() => void handleLeave()}
+            onPlayAgain={() => void handleReset("rematch")}
+            onReturnToLobby={() => void handleReset("lobby")}
           />
         ) : null}
         </motion.div>
@@ -308,7 +322,7 @@ export default function GamePage() {
       <footer className="game-footer">
         <span>Have fun. Be kind to the drawer.</span>
         {activeGame.phase !== "GAME_OVER" ? (
-          <Button disabled={leaving || roomSubmitting} onClick={() => void handleLeave()} variant="quiet">{leaving ? "Leaving..." : "Leave game"}</Button>
+          <Button disabled={leaving || roomSubmitting || resetting} onClick={() => void handleLeave()} variant="quiet">{leaving ? "Leaving..." : "Leave game"}</Button>
         ) : null}
       </footer>
     </main>

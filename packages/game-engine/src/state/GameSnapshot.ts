@@ -1,3 +1,4 @@
+import type { GameFinalStanding } from "@skribbly/contracts";
 import type { TurnModePolicy, GameState } from "./GameState.js";
 import type { GamePhase } from "./GamePhase.js";
 
@@ -18,6 +19,7 @@ export interface GameSnapshot {
   wordLength: number | null;
   maskedWord: string | null;
   turnMode: TurnModePolicy | null;
+  finalStandings?: GameFinalStanding[] | null;
 }
 
 export function toPublicGameSnapshot(
@@ -44,5 +46,6 @@ export function toPublicGameSnapshot(
     wordLength,
     maskedWord: secretWord && isDrawing ? Array.from(secretWord).map(() => "＿").join(" ") : null,
     turnMode: state.turnMode,
+    finalStandings: null,
   };
 }

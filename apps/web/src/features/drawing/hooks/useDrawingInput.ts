@@ -284,7 +284,7 @@ export function useDrawingInput({
     if (!active || active.pointerId !== event.pointerId || finishingRef.current) return;
     event.preventDefault();
     addPoint(active, pointFromEvent(event));
-  }, [addPoint, inputTargetRef, pointFromEvent]);
+  }, [addPoint, pointFromEvent]);
 
   const onPointerUp = useCallback((event: ReactPointerEvent<HTMLDivElement>) => finish(event), [finish]);
   const onPointerCancel = useCallback((event: ReactPointerEvent<HTMLDivElement>) => finish(event), [finish]);

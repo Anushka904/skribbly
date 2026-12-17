@@ -4,6 +4,7 @@ import type {
   ErrorPayload,
   GameActionAcknowledgement,
   GameChatActionAcknowledgement,
+  GameResetActionAcknowledgement,
   RoomActionResult,
   RoomErrorCode,
   RoomSnapshot,
@@ -13,6 +14,7 @@ import {
   chooseGameWordRequestSchema,
   gameChatHistoryRequestSchema,
   gameChatSendRequestSchema,
+  gameResetRequestSchema,
   createRoomRequestSchema,
   joinRoomRequestSchema,
   kickPlayerRequestSchema,
@@ -29,6 +31,8 @@ import { GameSessionManager, type GameSessionManagerOptions } from "../../module
 import { RoomManager } from "../../modules/rooms/RoomManager.js";
 import { registerDrawingSocketHandlers } from "./drawingHandlers.js";
 import { registerPingHandler } from "./pingHandler.js";
+import { SocketEventRateLimiter, type SocketEventRateLimitOptions } from "../middleware/rateLimit.js";
+import { log } from "../../utils/logger.js";
 
 type SkribblyServer = Server<ClientToServerEvents, ServerToClientEvents>;
 
@@ -118,6 +122,7 @@ export interface RoomSocketOptions {
   playerReconnectGraceMs?: number;
   gameOptions?: GameSessionManagerOptions;
   drawingOptions?: DrawingSessionManagerOptions;
+  eventRateLimits?: Partial<SocketEventRateLimitOptions>;
 }
 
 export function registerSocketHandlers(
@@ -141,9 +146,21 @@ export function registerSocketHandlers(
   const drawingSessions = drawings;
   const hostTransferTimers = new Map<string, NodeJS.Timeout>();
   const playerCleanupTimers = new Map<string, NodeJS.Timeout>();
-
+  const rateLimiter = new SocketEventRateLimiter(options.eventRateLimits);
+  let isDisposing = false;
   io.on("connection", (socket) => {
-    console.info("[socket] Client connected:", socket.id);
+    socket.use(([eventName], next) => {
+      if (rateLimiter.allow(socket.id, String(eventName))) {
+        next();
+        return;
+      }
+      socket.emit("server:error", {
+        code: "RATE_LIMITED",
+        message: "You're sending actions too quickly. Please slow down and try again.",
+      } satisfies ErrorPayload);
+      next(new Error("RATE_LIMITED"));
+    });
+    log("info", "socket.connected", { socketId: socket.id });
     registerPingHandler(socket);
     registerDrawingSocketHandlers(socket, drawingSessions);
 
@@ -178,6 +195,11 @@ export function registerSocketHandlers(
           status: "connected",
         });
         games.onPlayerReconnected(resumed.roomId, resumed.playerId, socket.id);
+        if (!rooms.isGameActive(resumed.roomId)) {
+          // A player may have been offline when the host returned the room to lobby.
+          // Clear any stale local GAME_OVER snapshot on their next session restore.
+          socket.emit("game:lobby", { gameId: null, roomCode: resumed.roomCode });
+        }
         drawingSessions.onPlayerReconnected(resumed.roomId, resumed.playerId, socket.id);
       }
     }
@@ -191,6 +213,7 @@ export function registerSocketHandlers(
       }
 
       const result = rooms.createRoom(socket.id, parsed.data.profile);
+      if (result.ok && result.room && result.playerId) log("info", "room.created", { roomId: result.room.roomId, playerId: result.playerId });
       if (!result.ok || !result.room || !result.playerId) {
         acknowledgement(result);
         return;
@@ -212,6 +235,7 @@ export function registerSocketHandlers(
       }
 
       const result = rooms.joinRoom(socket.id, parsed.data.roomCode, parsed.data.profile);
+      if (result.ok && result.room && result.playerId) log("info", "room.joined", { roomId: result.room.roomId, playerId: result.playerId });
       if (!result.ok || !result.room || !result.playerId) {
         acknowledgement(result);
         return;
@@ -271,6 +295,7 @@ export function registerSocketHandlers(
       const playerId = rooms.getPlayerIdBySocket(socket.id);
 
       const result = rooms.leaveRoom(socket.id);
+      if (result.ok && roomId && playerId) log("info", "room.left", { roomId, playerId });
       if (result.ok) {
         if (roomId) await socket.leave(socketRoom(roomId));
         delete socket.data.playerId;
@@ -280,7 +305,10 @@ export function registerSocketHandlers(
           games.onPlayerRemoved(roomId, playerId);
           drawingSessions.onPlayerRemoved(roomId, playerId);
         }
-        if (roomId && !result.room) drawingSessions.onRoomClosed(roomId);
+        if (roomId && !result.room) {
+          log("info", "room.closed", { roomId, reason: "last_player_left" });
+          drawingSessions.onRoomClosed(roomId);
+        }
         if (result.room && roomId) {
           emitRoomSnapshot(io, rooms, roomId, result.room);
           if (player) {
@@ -349,7 +377,41 @@ export function registerSocketHandlers(
     socket.on("game:start", (acknowledgement: GameActionAcknowledgement) => {
       if (typeof acknowledgement !== "function") return;
       const result = games.startGame(socket.id);
+      if (result.ok) log("info", "game.started", { roomId: socket.data.roomId ?? null });
       if (!result.ok) socket.emit("game:error", result.error);
+      acknowledgement(result);
+    });
+
+    socket.on("game:reset", (payload, acknowledgement: GameResetActionAcknowledgement) => {
+      if (typeof acknowledgement !== "function") return;
+      const parsed = gameResetRequestSchema.safeParse(payload);
+      if (!parsed.success) {
+        acknowledgement({
+          ok: false,
+          error: {
+            code: "INVALID_PAYLOAD",
+            message: parsed.error.issues[0]?.message ?? "The game reset request is invalid.",
+          },
+        });
+        return;
+      }
+
+      const result = games.resetGame(socket.id, parsed.data);
+      if (result.ok) log("info", "game.reset", { roomId: result.room.roomId, mode: result.mode });
+      if (!result.ok) {
+        socket.emit("game:error", result.error);
+        acknowledgement(result);
+        return;
+      }
+
+      emitRoomSnapshot(io, rooms, result.room.roomId, result.room);
+      if (result.mode === "lobby") {
+        drawingSessions.onGameReset(result.room.roomId, parsed.data.gameId);
+        io.to(socketRoom(result.room.roomId)).emit("game:lobby", {
+          gameId: parsed.data.gameId,
+          roomCode: result.room.roomCode,
+        });
+      }
       acknowledgement(result);
     });
 
@@ -419,8 +481,12 @@ export function registerSocketHandlers(
     });
 
 socket.on("disconnect", (reason) => {
+      rateLimiter.removeSocket(socket.id);
+      log("info", "socket.disconnected", { socketId: socket.id, reason });
+      // A process shutdown ends all in-memory rooms. Do not start reconnect,
+      // host-transfer or player-expiry timers while the transport is closing.
+      if (isDisposing) return;
       const disconnected = rooms.disconnectPlayer(socket.id);
-      console.info("[socket] Client disconnected:", socket.id, reason);
       if (!disconnected) return;
 
       delete socket.data.playerId;
@@ -449,6 +515,7 @@ socket.on("disconnect", (reason) => {
         games.onPlayerRemoved(disconnected.roomId, disconnected.playerId);
         drawingSessions.onPlayerRemoved(disconnected.roomId, disconnected.playerId);
         if (removed.closed) {
+          log("info", "room.closed", { roomId: removed.roomId, reason: "empty_room_expired" });
           drawingSessions.onRoomClosed(removed.roomId);
           io.to(socketRoom(removed.roomId)).emit("room:closed", {
             roomCode: removed.roomCode,
@@ -499,6 +566,7 @@ socket.on("disconnect", (reason) => {
     gameSessionManager: games,
     drawingSessionManager: drawingSessions,
     dispose: () => {
+      isDisposing = true;
       games.dispose();
       drawingSessions.dispose();
       for (const timer of hostTransferTimers.values()) clearTimeout(timer);

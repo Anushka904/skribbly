@@ -13,11 +13,14 @@ describe("HTTP and Socket.IO foundation", () => {
   let application: SkribblyApplication;
   let client: TestClient | undefined;
   let serverUrl: string;
+  let ready = true;
 
   beforeAll(async () => {
     application = createApplicationServer({
       clientOrigin: "http://localhost:5173",
       allowDevelopmentLanOrigins: true,
+      isReady: () => ready,
+      eventRateLimits: { windowMs: 1_000, maxEventsPerWindow: 1 },
     });
     await new Promise<void>((resolve, reject) => {
       application.httpServer.once("error", reject);
@@ -57,6 +60,26 @@ describe("HTTP and Socket.IO foundation", () => {
     expect(body.timestamp).toEqual(expect.any(Number));
   });
 
+  it("separates liveness from readiness while the process is shutting down", async () => {
+    expect((await fetch(serverUrl + "/health/live")).status).toBe(200);
+    expect((await fetch(serverUrl + "/health/ready")).status).toBe(200);
+    ready = false;
+    const readiness = await fetch(serverUrl + "/health/ready");
+    const liveness = await fetch(serverUrl + "/health/live");
+    expect(readiness.status).toBe(503);
+    expect(await readiness.json()).toMatchObject({ status: "not_ready" });
+    expect(liveness.status).toBe(200);
+    ready = true;
+  });
+
+  it("sets baseline security headers and disables health caching", async () => {
+    const response = await fetch(serverUrl + "/health");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("x-frame-options")).toBe("DENY");
+    expect(response.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("allows a private-LAN Vite origin in development", async () => {
     const origin = "http://10.252.161.219:5173";
     const response = await fetch(serverUrl + "/health", {
@@ -80,5 +103,32 @@ describe("HTTP and Socket.IO foundation", () => {
     expect(response.nonce).toBe(payload.nonce);
     expect(response.clientSentAt).toBe(payload.clientSentAt);
     expect(response.serverTime).toEqual(expect.any(Number));
+
+    const limited = new Promise<{ code: string }>((resolve) => {
+      client?.once("server:error", resolve);
+    });
+    client.emit("ping", {
+      clientSentAt: Date.now(),
+      nonce: "rate-limited-ping",
+    });
+    expect(await limited).toMatchObject({ code: "RATE_LIMITED" });
+
+    // A rejected event must not tear down an otherwise healthy Socket.IO session.
+    expect(client.connected).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 1_050));
+
+    const recoveredPong = new Promise<PongResponse>((resolve) => {
+      client?.once("pong", resolve);
+    });
+    const retryPayload = {
+      clientSentAt: Date.now(),
+      nonce: "ping-after-rate-window",
+    };
+    client.emit("ping", retryPayload);
+    expect(await recoveredPong).toMatchObject({
+      nonce: retryPayload.nonce,
+      clientSentAt: retryPayload.clientSentAt,
+    });
+    expect(client.connected).toBe(true);
   });
 });

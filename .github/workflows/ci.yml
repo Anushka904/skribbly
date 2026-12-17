@@ -4,28 +4,38 @@ on:
   push:
     branches:
       - main
-      - "feat/**"
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+# Keep each commit's validation independent: a slow/stale PR head must not
+# block checks for the newer head. Cancellation is disabled so every started
+# validation remains available as evidence for its exact commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    name: Lint, types and unit/integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 12.29.0
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 22.24.0
+          cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Lint
@@ -34,9 +44,64 @@ jobs:
         run: pnpm typecheck
       - name: Unit and integration tests
         run: pnpm test
-      - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
-      - name: Browser end-to-end tests
-        run: pnpm test:e2e
+
+  cross-browser-e2e:
+    name: E2E — ${{ matrix.browser }} (3 passes)
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.29.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.24.0
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install ${{ matrix.browser }}
+        run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - name: Run the full ${{ matrix.browser }} E2E suite three consecutive times
+        shell: bash
+        run: |
+          for run in 1 2 3; do
+            echo "::group::${{ matrix.browser }} E2E pass $run of 3"
+            pnpm test:e2e --project=${{ matrix.browser }}
+            echo "::endgroup::"
+          done
+
+  production-build:
+    name: Production build and bundle budgets
+    needs: cross-browser-e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.29.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.24.0
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
       - name: Production build
+        env:
+          SKRIBBLY_DEPLOY_TARGET: production
+          VITE_SERVER_URL: https://skribbly-api-smoke.dev
         run: pnpm build
+      - name: Production-style frontend and multiplayer smoke test
+        run: pnpm --filter @skribbly/server test:production-smoke
