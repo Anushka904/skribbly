@@ -351,8 +351,14 @@ async function main() {
 
     host.disconnect();
     restoredHost = createSocketClient(backendUrl, {
-      autoConnect: false, reconnection: false, timeout: 5_000,
-      transports: ["websocket"], extraHeaders: { Origin: clientOrigin },
+      autoConnect: false,
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 100,
+      reconnectionDelayMax: 500,
+      timeout: 5_000,
+      transports: ["websocket"],
+      extraHeaders: { Origin: clientOrigin },
       auth: { sessionToken: hostToken },
     });
     const reconnected = waitForEvent(restoredHost, "connect");
@@ -362,21 +368,17 @@ async function main() {
     assert.equal((await restoredRoom).roomCode, created.room.roomCode);
     console.log("PASS: live-process session restoration");
 
+    // Keep the restored client connected while the real process is replaced.
+    // Socket.IO's own reconnect backoff must re-establish the transport; the
+    // new process must reject the old process-local token and notify the client.
+    const expired = waitForEvent(restoredHost, "room:session:expired", 20_000);
     await stopChild(backend, "Built production backend");
     backend = null;
     backend = startBackend(backendPort);
     await waitForHttp(backendUrl + "/health/ready", backend, "Replacement production backend");
-    expiredClient = createSocketClient(backendUrl, {
-      autoConnect: false, reconnection: false, timeout: 5_000,
-      transports: ["websocket"], extraHeaders: { Origin: clientOrigin },
-      auth: { sessionToken: hostToken },
-    });
-    const expired = waitForEvent(expiredClient, "room:session:expired");
-    const connected = waitForEvent(expiredClient, "connect");
-    expiredClient.connect();
-    await connected;
     assert.match((await expired).reason, /session is no longer available/i);
-    console.log("PASS: actual process restart expires old in-memory sessions cleanly");
+    assert.equal(restoredHost.connected, true);
+    console.log("PASS: automatic reconnect after real process restart expires stale in-memory room sessions");
   } finally {
     for (const socket of [host, guest, restoredHost, expiredClient]) socket?.disconnect();
     if (backend) await stopChild(backend, "Built production backend");
