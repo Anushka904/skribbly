@@ -34,7 +34,7 @@ describe("Vercel Services deployment configuration", () => {
     expect(Object.keys(config.services).sort()).toEqual(["server", "web"]);
     expect(config.services.server).toMatchObject({
       root: "apps/server",
-      framework: "express",
+      framework: "node",
       entrypoint: "src/vercel.entry.mjs",
     });
     expect(config.services.web).toMatchObject({
