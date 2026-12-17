@@ -17,7 +17,9 @@ function isNonPublicIpv4(hostname: string): boolean {
     || (first === 169 && second === 254)
     || (first === 172 && second !== undefined && second >= 16 && second <= 31)
     || (first === 192 && (
-      second === 0 || second === 168 || (second === 88 && third === 99)
+      (second === 0 && (third === 0 || third === 2))
+      || second === 168
+      || (second === 88 && third === 99)
     ))
     || (first === 198 && (
       second === 18 || second === 19 || (second === 51 && third === 100)

@@ -37,6 +37,7 @@ describe("server network defaults", () => {
     "https://skribbly.example.com",
     "https://api.example.net",
     "https://api.invalid",
+    "https://192.0.0.10",
     "https://192.0.2.10",
     "https://198.18.0.1",
     "https://203.0.113.10",
@@ -60,6 +61,13 @@ describe("server network defaults", () => {
       CLIENT_ORIGIN: "https://skribbly-smoke.dev",
       GAME_DRAWING_DURATION_OVERRIDE_MS: "1000",
     })).toThrow(/must be 0 in production/);
+  });
+
+  it("does not reject unrelated globally routed 192/8 addresses", () => {
+    expect(loadConfig({
+      NODE_ENV: "production",
+      CLIENT_ORIGIN: "https://192.1.1.1",
+    }).clientOrigin).toBe("https://192.1.1.1");
   });
 
   it("accepts a clean HTTPS origin in production", () => {

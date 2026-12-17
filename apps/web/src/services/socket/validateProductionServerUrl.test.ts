@@ -5,6 +5,10 @@ describe("validateProductionServerUrl", () => {
     expect(validateProductionServerUrl("https://api.skribbly.dev/"))
       .toBe("https://api.skribbly.dev");
   });
+  it("does not reject unrelated globally routed 192/8 addresses", () => {
+    expect(validateProductionServerUrl("https://192.1.1.1")).toBe("https://192.1.1.1");
+  });
+
   it.each([
     undefined, "", "http://api.skribbly.dev", "http://127.0.0.1:3001",
     "https://localhost:3001", "https://192.168.1.10:3001",
@@ -18,6 +22,7 @@ describe("validateProductionServerUrl", () => {
     "https://[fd00::1]",
     "https://api.example.com",
     "https://api.invalid",
+    "https://192.0.0.10",
     "https://192.0.2.10",
     "https://198.18.0.1",
     "https://203.0.113.10",
