@@ -9,7 +9,8 @@
       "buildCommand": "cd ../.. && pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/server build",
       "functions": {
         "src/vercel.entry.mjs": {
-          "maxDuration": 300
+          "maxDuration": 300,
+          "includeFiles": "package.json"
         }
       }
     },
