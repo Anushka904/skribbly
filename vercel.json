@@ -4,11 +4,11 @@
     "server": {
       "root": "apps/server",
       "framework": "express",
-      "entrypoint": "dist/vercel.bundle.mjs",
+      "entrypoint": "src/vercel.entry.mjs",
       "installCommand": "cd ../.. && corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm install --frozen-lockfile",
       "buildCommand": "cd ../.. && pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/server build",
       "functions": {
-        "dist/vercel.bundle.mjs": {
+        "src/vercel.entry.mjs": {
           "maxDuration": 300
         }
       }
