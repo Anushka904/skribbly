@@ -172,7 +172,7 @@ export function createApplicationServer(
       // per-process room, session and rate-limit state on the single instance.
       if (io.engine.clientsCount >= maxSocketConnections) {
         log("warn", "socket.capacity.rejected", { maxSocketConnections });
-        callback(new Error("Skribbly is at capacity. Please retry shortly."), false);
+        callback("Skribbly is at capacity. Please retry shortly.", false);
         return;
       }
       const origin = request.headers.origin;
