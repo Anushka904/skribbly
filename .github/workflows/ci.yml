@@ -104,3 +104,5 @@ jobs:
           SKRIBBLY_DEPLOY_TARGET: production
           VITE_SERVER_URL: https://skribbly-api.example.com
         run: pnpm build
+      - name: Production-style frontend and multiplayer smoke test
+        run: pnpm --filter @skribbly/server test:production-smoke
