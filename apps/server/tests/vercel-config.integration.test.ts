@@ -34,7 +34,7 @@ describe("Vercel Services deployment configuration", () => {
     expect(config.services.server).toMatchObject({
       root: "apps/server",
       framework: "express",
-      entrypoint: "dist/vercel.bundle.mjs",
+      entrypoint: "src/vercel.entry.mjs",
     });
     expect(config.services.web).toMatchObject({
       root: "apps/web",
@@ -44,7 +44,7 @@ describe("Vercel Services deployment configuration", () => {
   });
 
   it("applies the five-minute Hobby Function ceiling to the bundled Socket.IO service", () => {
-    expect(config.services.server.functions?.["dist/vercel.bundle.mjs"]?.maxDuration).toBe(300);
+    expect(config.services.server.functions?.["src/vercel.entry.mjs"]?.maxDuration).toBe(300);
   });
 
   it("builds a self-contained ESM bundle containing the backend runtime packages", () => {
