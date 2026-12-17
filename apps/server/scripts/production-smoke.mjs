@@ -215,7 +215,7 @@ async function runTurn(drawer, guesser, options, gameId, players, nextEvent) {
     point: { x: 0.5, y: 0.5 },
   });
   assert.equal(eraserStart.ok, true);
-  await eraserStartEvent;
+  assert.equal((await eraserStartEvent).stroke.tool, "eraser");
   const eraserEnd = await ack(drawer, "drawing:stroke:end", {
     gameId, stateVersion: selected.snapshot.stateVersion, strokeId: eraserId,
   });
@@ -247,7 +247,11 @@ async function runTurn(drawer, guesser, options, gameId, players, nextEvent) {
     gameId, stateVersion: selected.snapshot.stateVersion, message: privateWord.word,
   });
   assert.equal(guess.ok, true, "The server should accept the correct guess and award points.");
-  await correctEvent;
+  assert.equal(guess.kind, "correct");
+  const correct = await correctEvent;
+  assert.equal(correct.payload.points, guess.points);
+  assert.equal(correct.payload.drawerPoints, 100);
+  assert.ok(correct.payload.guessedCount >= 1);
   if (nextOptions) return { next: await nextOptions };
   if (finished) return { finished: await finished };
   return {};
@@ -341,7 +345,7 @@ async function main() {
     const finalSnapshot = completed.finished.payload;
     assert.equal(finalSnapshot.phase, "GAME_OVER");
     assert.equal(finalSnapshot.finalStandings.length, 2);
-    assert.equal(finalSnapshot.finalStandings.every((entry) => Number.isSafeInteger(entry.score) && entry.score >= 0), true);
+    assert.equal(finalSnapshot.finalStandings.every((entry) => Number.isSafeInteger(entry.score) && entry.score > 0), true);
     process.stdout.write("PASS: two-client authoritative match, private words, drawing sync, undo, eraser, clear, chat, guesses and final standings\n");
 
     const rematchOptionsPromise = waitForAnyEvent([host, guest], "game:word:options");
