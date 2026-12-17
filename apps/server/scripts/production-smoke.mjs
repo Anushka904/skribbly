@@ -301,7 +301,6 @@ async function main() {
     });
     assert.equal(joined.ok, true);
     assert.ok(joined.sessionToken);
-    const guestToken = joined.sessionToken;
     const guestPlayerId = joined.playerId;
 
     for (const socket of [host, guest]) {
