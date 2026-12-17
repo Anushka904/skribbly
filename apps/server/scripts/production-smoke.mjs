@@ -26,7 +26,11 @@ async function reservePort() {
 }
 
 function launch(command, args, options) {
-  const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], ...options });
+  const child = spawn(command, args, {
+    detached: process.platform !== "win32",
+    stdio: ["ignore", "pipe", "pipe"],
+    ...options,
+  });
   child.outputTail = "";
   for (const stream of [child.stdout, child.stderr]) {
     stream?.on("data", (chunk) => {
@@ -122,10 +126,26 @@ async function ack(socket, eventName, payload) {
     : socket.timeout(6_000).emitWithAck(eventName, payload);
 }
 
+function signalProcessGroup(child, signal) {
+  if (!child || child.pid === undefined) return;
+  if (process.platform !== "win32") {
+    try {
+      process.kill(-child.pid, signal);
+      return;
+    } catch {
+      // Fall back to signalling the direct child if the group is already gone.
+    }
+  }
+  child.kill(signal);
+}
+
 async function stopChild(child, label, allowSigterm = false) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const exit = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(label + " did not exit after SIGTERM. " + child.outputTail)), 12_000);
+    const timer = setTimeout(() => {
+      signalProcessGroup(child, "SIGKILL");
+      reject(new Error(label + " did not exit after SIGTERM; its process group was force-stopped. " + child.outputTail));
+    }, 12_000);
     child.once("exit", (code, signal) => {
       clearTimeout(timer);
       resolve({ code, signal });
@@ -135,7 +155,7 @@ async function stopChild(child, label, allowSigterm = false) {
       reject(error);
     });
   });
-  child.kill("SIGTERM");
+  signalProcessGroup(child, "SIGTERM");
   const result = await exit;
   if (result.code !== 0 && !(allowSigterm && result.signal === "SIGTERM")) {
     throw new Error(label + " exited unexpectedly: " + JSON.stringify(result) + ". " + child.outputTail);
@@ -460,8 +480,19 @@ async function main() {
   } finally {
     if (restartReconnectTimer) clearTimeout(restartReconnectTimer);
     for (const socket of [host, guest, restoredHost]) socket?.disconnect();
-    if (backend) await stopChild(backend, "Built production backend");
-    if (preview) await stopChild(preview, "Built frontend preview", true);
+
+    let cleanupFailure = null;
+    for (const [child, label, allowSigterm] of [
+      [backend, "Built production backend", false],
+      [preview, "Built frontend preview", true],
+    ]) {
+      try {
+        await stopChild(child, label, allowSigterm);
+      } catch (error) {
+        cleanupFailure ??= error;
+      }
+    }
+    if (cleanupFailure) throw cleanupFailure;
   }
 }
 
