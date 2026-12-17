@@ -11,7 +11,6 @@ services:
     buildCommand: corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm install --frozen-lockfile && pnpm --filter @skribbly/contracts build && pnpm --filter @skribbly/game-engine build && pnpm --filter @skribbly/server build
     startCommand: pnpm --filter @skribbly/server start
     healthCheckPath: /health/ready
-    maxShutdownDelaySeconds: 30
     envVars:
       - key: NODE_VERSION
         value: 22.24.0
